@@ -1,0 +1,335 @@
+\documentclass[aspectratio=169,10pt]{beamer}
+\usetheme{Madrid}
+\usecolortheme{default}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric,arrows.meta,positioning,mindmap,trees,fit,backgrounds}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{itemize items}[circle]
+
+\title[Indoor Detection by De-shading]{Improving Indoor Object Detection by Decomposing Soft Shading}
+\subtitle{Final Project Oral Presentation, Part I: Planning}
+\author[Group X]{Group X \\ 711583114 (add teammate)}
+\institute[NTPU]{National Taipei University}
+\date{December 15, 2026}
+
+\tikzset{
+  box/.style={draw,rounded corners,align=center,fill=blue!8,minimum height=8mm,font=\small,inner sep=4pt},
+  obox/.style={box,fill=orange!15},
+  gbox/.style={box,fill=green!12},
+  arr/.style={-{Latex[length=2mm]},thick}
+}
+
+\begin{document}
+
+\begin{frame}
+\titlepage
+\end{frame}
+
+\begin{frame}{Outline}
+\begin{enumerate}
+\setlength\itemsep{4pt}
+\item Introduction: motivation and goal
+\item The theory behind: intrinsic decomposition, de-shading CNN, detector loss
+\item Mind-map of the project
+\item Project requirements (five tasks) and our plan
+\item Questions before implementation: professor's design vs.\ previous year
+\item Reproduction of the previous-year project
+\end{enumerate}
+\end{frame}
+
+%% ---------------------------------------------------------------
+\begin{frame}{1. Motivation and Goal}
+\begin{columns}[T]
+\column{0.52\textwidth}
+\textbf{Observation}
+\begin{itemize}
+\item Indoor scenes: soft shading, mixed light sources, occlusion shadows.
+\item Shading changes brightness/contrast but \emph{not} object identity.
+\item Detectors may confuse shading gradients with edges/texture.
+\end{itemize}
+\textbf{Goal}
+\begin{itemize}
+\item Test whether \alert{decomposing soft shading} with a CNN improves a CNN detector (YOLO) on indoor images.
+\item Judged by an \alert{objective} metric (mAP), not by how nice the image looks.
+\end{itemize}
+\column{0.46\textwidth}
+\begin{block}{Research questions}
+\textbf{RQ1} Does de-shading improve indoor detection?\\[3pt]
+\textbf{RQ2} When and why can it hurt (information loss, distribution shift)?\\[3pt]
+\textbf{RQ3} How should shading $\mathbf S$ be represented and fused with RGB?
+\end{block}
+\end{columns}
+\end{frame}
+
+\begin{frame}{1. Two Candidate Pipelines (Professor's Design)}
+\centering
+\begin{tikzpicture}[node distance=7mm]
+\node[font=\small\bfseries] at (0,2.6) {Way 1: de-shading as preprocessing};
+\node[box] (a1) at (-5.2,1.6) {Indoor\\image $I$};
+\node[box,right=of a1] (a2) {CNN\\de-shading};
+\node[box,right=of a2] (a3) {De-shaded\\image $I'$};
+\node[obox,right=of a3] (a4) {Object detector\\(YOLO)};
+\node[box,right=of a4] (a5) {Boxes,\\classes};
+\draw[arr] (a1)--(a2); \draw[arr] (a2)--(a3); \draw[arr] (a3)--(a4); \draw[arr] (a4)--(a5);
+
+\node[font=\small\bfseries] at (0,0.6) {Way 2: shading map as an extra cue};
+\node[box] (b1) at (-5.2,-0.7) {Indoor\\image $I$};
+\node[box,right=of b1] (b2) {CNN shading\\estimation};
+\node[box,right=of b2] (b3) {Shading\\map $S$};
+\node[gbox,circle,right=of b3,inner sep=1pt] (b4) {$\oplus$};
+\node[obox,right=of b4] (b5) {Object detector\\(YOLO)};
+\node[box,right=of b5] (b6) {Boxes,\\classes};
+\draw[arr] (b1)--(b2); \draw[arr] (b2)--(b3); \draw[arr] (b3)--(b4); \draw[arr] (b4)--(b5); \draw[arr] (b5)--(b6);
+\draw[arr] (b1.south) to[out=-60,in=-120] node[below,font=\scriptsize]{fuse / concatenate} (b4.south);
+\end{tikzpicture}
+
+\vspace{14pt}
+\small $\oplus$: channel concatenation $[I,S]$, addition $I+S$, or a learned fusion block.
+\end{frame}
+
+%% ---------------------------------------------------------------
+\begin{frame}{2. Theory: Intrinsic Image Decomposition}
+\begin{columns}[T]
+\column{0.5\textwidth}
+\textbf{Image formation model}
+\[
+\mathbf I(\mathbf x)=\mathbf R(\mathbf x)\odot\mathbf S(\mathbf x)
+\;\Longleftrightarrow\;
+\log\mathbf I=\log\mathbf R+\log\mathbf S
+\]
+\begin{itemize}
+\item $\mathbf R$: reflectance (object property)
+\item $\mathbf S$: shading (illumination), spatially \alert{smooth}
+\item Reflectance changes give \alert{sharp} edges (Retinex assumption)
+\end{itemize}
+\textbf{Ill-posed:} many $(\mathbf R,\mathbf S)$ give the same $\mathbf I$, so priors or learning are needed.
+\column{0.48\textwidth}
+\textbf{Classic prior-based objective}
+\[
+\begin{aligned}
+\min_{\mathbf R,\mathbf S}\ &\|\log\mathbf I-\log\mathbf R-\log\mathbf S\|_1\\
+&+\lambda_R\|\nabla\log\mathbf R\|_1+\lambda_S\|\nabla\log\mathbf S\|_2^2
+\end{aligned}
+\]
+\begin{itemize}
+\item Data fidelity + sparse reflectance gradients + smooth shading.
+\end{itemize}
+\begin{alertblock}{Key point}
+We need a decomposition that is \emph{useful for detection}, not a perfect one.
+\end{alertblock}
+\end{columns}
+\end{frame}
+
+\begin{frame}{2. Theory: Learning-based De-shading (CNN)}
+\begin{itemize}
+\item Deep intrinsic decomposition replaces hand-crafted priors by learned priors (Narihira et al.; CGIntrinsics; Intrinsic Images in the Wild).
+\item \textbf{NIID-Net} (Luo et al.): indoor-oriented network that uses \alert{surface-normal knowledge} to separate texture edges from shading edges.
+\item Previous year used a \emph{pretrained, inference-only} NIID-Net and kept only the reflectance output $\hat{\mathbf R}$.
+\end{itemize}
+\vspace{4pt}
+\centering
+\begin{tikzpicture}
+\node[box] (i) {RGB $I$};
+\node[box,right=10mm of i] (n) {Pretrained CNN\\(NIID-Net)};
+\node[box,above right=2mm and 12mm of n] (r) {Reflectance $\hat{\mathbf R}$};
+\node[box,right=12mm of n] (s) {Shading $\hat{\mathbf S}$};
+\node[box,below right=2mm and 12mm of n] (nn) {Normals};
+\draw[arr] (i)--(n); \draw[arr] (n)--(r); \draw[arr] (n)--(s); \draw[arr] (n)--(nn);
+\node[right=2mm of r,font=\scriptsize,gray] {Way 1};
+\node[right=2mm of s,font=\scriptsize,gray] {Way 2};
+\end{tikzpicture}
+\end{frame}
+
+\begin{frame}{2. Theory: Detector (YOLOv8) Loss and Metrics}
+\begin{columns}[T]
+\column{0.52\textwidth}
+\textbf{Training loss} (anchor-free, decoupled head)
+\[
+\mathcal L=\lambda_{box}\,\mathcal L_{CIoU}+\lambda_{dfl}\,\mathcal L_{DFL}+\lambda_{cls}\,\mathcal L_{BCE}
+\]
+\begin{itemize}
+\item $\mathcal L_{CIoU}=1-\mathrm{IoU}+\dfrac{\rho^2(b,b^{gt})}{c^2}+\alpha v$
+\item $\mathcal L_{DFL}$: distribution focal loss on box-edge distributions
+\item $\mathcal L_{BCE}$: per-class binary cross entropy
+\end{itemize}
+\column{0.46\textwidth}
+\textbf{Evaluation}
+\begin{itemize}
+\item Precision $=\frac{TP}{TP+FP}$, Recall $=\frac{TP}{TP+FN}$
+\item $AP=\int_0^1 p(r)\,dr$ per class
+\item mAP@0.5, mAP@0.5:0.95 over classes
+\item NMS IoU threshold and confidence threshold affect P/R
+\end{itemize}
+\end{columns}
+\vspace{4pt}
+\begin{block}{Comparison principle}
+Same detector, same hyper-parameters, same splits and labels. Only the \alert{input representation} changes.
+\end{block}
+\end{frame}
+
+%% ---------------------------------------------------------------
+\begin{frame}{3. Mind-Map of the Project}
+\centering
+\begin{tikzpicture}[
+  mm/.style={draw,rounded corners,align=center,font=\scriptsize,inner sep=4pt,text width=2.7cm},
+  root/.style={draw,rounded corners,fill=blue!70!black,text=white,align=center,font=\small\bfseries,inner sep=7pt},
+  arr/.style={thick,gray}]
+\node[root] (c) at (0,0) {Indoor detection\\+ de-shading};
+\node[mm,fill=teal!20] (d) at (-5,1.5) {\textbf{Data}\\SUN RGB-D, 12 classes\\train / val / test};
+\node[mm,fill=orange!25] (n) at (0,2.1) {\textbf{De-shading CNN}\\NIID-Net\\$\hat R$ (Way 1), $\hat S$ (Way 2)};
+\node[mm,fill=purple!20] (y) at (5,1.5) {\textbf{Detector}\\YOLOv8n\\CIoU + DFL + BCE loss};
+\node[mm,fill=red!15] (x) at (-3,-2) {\textbf{Experiments}\\E1 / E2 / E3, fusion\\ablation};
+\node[mm,fill=green!20] (v) at (3,-2) {\textbf{Evaluation}\\mAP, P, R, per-class\\failure cases};
+\foreach \n in {d,n,y,x,v} \draw[arr] (c)--(\n);
+\end{tikzpicture}
+\end{frame}
+
+%% ---------------------------------------------------------------
+\begin{frame}{4. Project Requirements: Five Tasks (20\% each)}
+\small
+\begin{tabular}{@{}p{3.1cm}p{6.6cm}p{4.6cm}@{}}
+\toprule
+\textbf{Task} & \textbf{Required deliverables} & \textbf{Our plan}\\
+\midrule
+Experiment data building & Public dataset; train / val / test info; train $\ge$ 10,000 samples; sample images + subjective observation; quantitative distribution analysis & SUN RGB-D 2D boxes, 12 frequent classes, 80/10/10 split, class histogram, JS divergence \\[3pt]
+Model implementation & Architecture figures (high-level + detailed forward); \texttt{model.py} with verification; \texttt{train.py} with loss curves and hyper-parameters & YOLOv8 wrapper + de-shading front end; Adam, 100 epochs, 640 px \\[3pt]
+Experimental analysis & Metrics and ablation description; \texttt{eval.py} (val + test); \texttt{ablation\_study.py} & mAP/P/R, per-class AP, input-representation ablation \\[3pt]
+Oral presentation & Part I planning (today), Part II progress & --- \\
+Final report & Full write-up & --- \\
+\bottomrule
+\end{tabular}
+\end{frame}
+
+\begin{frame}{4. Dataset Plan and Experimental Ladder}
+\begin{columns}[T]
+\column{0.5\textwidth}
+\textbf{SUN RGB-D (Kaggle 2D export)}
+\begin{itemize}
+\item 10,335 images, 80,220 boxes, 1,068 class names (long-tailed)
+\item Keep top-12 classes (52,750 boxes, 65.8\%)
+\item Random split 80/10/10, seed 42
+\end{itemize}
+\small
+\begin{tabular}{lrrr}
+\toprule
+ & Train & Val & Test\\
+\midrule
+Images (raw) & 8,268 & 1,033 & 1,034\\
+Images (non-empty) & 7,446 & 918 & 923\\
+\bottomrule
+\end{tabular}
+\column{0.48\textwidth}
+\textbf{Controlled experiments}
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+ & Train & Test\\
+\midrule
+E1 baseline & RGB & RGB\\
+E2 test-time & RGB & $\hat R$\\
+E3 matched & $\hat R$ & $\hat R$\\
+E4 fusion* & RGB+$\hat S$ & RGB+$\hat S$\\
+\bottomrule
+\end{tabular}
+\end{center}
+\scriptsize *Professor's Way 2, not done in the previous year.
+\end{columns}
+\vspace{4pt}
+\begin{alertblock}{Open issue}
+Task asks for $\ge$ 10,000 training samples, but the whole dataset has only 10,335 images.
+\end{alertblock}
+\end{frame}
+
+%% ---------------------------------------------------------------
+\begin{frame}{5. Questions Before Implementation: Professor vs.\ Previous Year}
+\small
+\begin{tabular}{@{}p{2.6cm}p{5.4cm}p{5.8cm}@{}}
+\toprule
+ & \textbf{Professor's design} & \textbf{Previous-year project}\\
+\midrule
+Pipeline & Way 1 (preprocess) and Way 2 (shading as extra cue) & Only Way 1 ($\hat R\!\to\!$YOLO); fusion left as future work\\[3pt]
+De-shading CNN & CNN as part of the method & Off-the-shelf NIID-Net, inference only, reflectance output only\\[3pt]
+Experiments & Compare against baseline on original images & E1 and E3 only; E2 skipped\\[3pt]
+Ablation & Ablation of \emph{our model} & Only NMS-IoU and confidence sweeps at evaluation time\\[3pt]
+Data & $\ge$ 10,000 training samples & 7,446 training images (52,750 boxes in 12 classes)\\[3pt]
+\texttt{model.py} & Implement detailed workflow & Thin wrapper around Ultralytics \texttt{predict}\\
+\bottomrule
+\end{tabular}
+\end{frame}
+
+\begin{frame}{5. Our Questions}
+\begin{enumerate}
+\setlength\itemsep{5pt}
+\item \textbf{Data size:} does ``10,000 samples'' mean images or boxes? SUN RGB-D has only 10,335 images, so may we count boxes or add a second dataset?
+\item \textbf{Way 2:} is implementing fusion (RGB + shading map $\hat S$) required, or is reproducing Way 1 enough?
+\item \textbf{Pretrained de-shading:} is using an inference-only NIID-Net acceptable for \texttt{model.py}, or must we implement or fine-tune the CNN?
+\item \textbf{Ablation:} is a sweep over input representations (RGB, $\hat R$, RGB+$\hat S$) and freezing/pretraining enough, instead of NMS/conf thresholds?
+\item \textbf{Pretrained mismatch:} YOLO weights are RGB-pretrained, so $\hat R$ inputs may lose the transfer benefit. Should we also train from scratch for a fair comparison?
+\item \textbf{Resolution:} $\hat R$ is resized back to the original size. Does this change boxes or lose detail?
+\end{enumerate}
+\end{frame}
+
+%% ---------------------------------------------------------------
+\begin{frame}{6. Reproduction: Previous-Year Results (Target)}
+\small
+\begin{columns}[T]
+\column{0.55\textwidth}
+\begin{tabular}{llccc}
+\toprule
+Split & Setting & P & R & mAP@.5:.95\\
+\midrule
+Val & E1 RGB$\to$RGB & 0.647 & 0.616 & 0.485\\
+Val & E3 $\hat R\to\hat R$ & 0.651 & 0.563 & 0.445\\
+Test & E1 RGB$\to$RGB & 0.680 & 0.589 & 0.482\\
+Test & E3 $\hat R\to\hat R$ & 0.663 & 0.545 & 0.431\\
+\bottomrule
+\end{tabular}
+
+\vspace{6pt}
+Setup: YOLOv8n (pretrained), 100 epochs, 640 px, batch 16, Adam, lr $10^{-3}$, patience 20.
+\column{0.42\textwidth}
+\textbf{Previous-year findings}
+\begin{itemize}
+\item De-shading did \alert{not} help: test mAP@.5:.95 $-0.050$.
+\item Mostly more missed detections (lower recall).
+\item Worst classes: \texttt{lamp}, \texttt{sofa\_chair}.
+\item Few cases where $\hat R$ removes false positives.
+\end{itemize}
+\end{columns}
+\end{frame}
+
+\begin{frame}{6. Reproduction: Progress and Next Steps}
+\small
+\begin{tabular}{@{}p{5.6cm}p{2.6cm}p{5.4cm}@{}}
+\toprule
+\textbf{Step} & \textbf{Status} & \textbf{Note}\\
+\midrule
+Read previous report and code (\texttt{model/train/eval/ablation}) & Done & Codes are YOLOv8 wrappers\\
+Download SUN RGB-D and convert to YOLO format & To update & Top-12 classes, seed 42\\
+Generate $\hat R$ with NIID-Net & To update & Keep file names and labels identical\\
+Train E1 and E3 (YOLOv8n) & To update & Same hyper-parameters\\
+Evaluate and compare with previous numbers & To update & Check gap within a small tolerance\\
+Extension: E2 and fusion RGB+$\hat S$ & Planned & Professor's Way 2\\
+\bottomrule
+\end{tabular}
+\vspace{6pt}
+
+\textbf{Timeline:} reproduce E1/E3 $\rightarrow$ add E2 and fusion $\rightarrow$ real ablation $\rightarrow$ Part II progress report $\rightarrow$ final report.
+\end{frame}
+
+\begin{frame}{Summary}
+\begin{itemize}
+\item \textbf{Goal:} does decomposing soft shading help indoor object detection?
+\item \textbf{Theory:} $\mathbf I=\mathbf R\odot\mathbf S$ with a learned (NIID-Net) decomposition, evaluated through YOLOv8 mAP.
+\item \textbf{Previous year:} de-shading as full replacement lowered mAP by 0.05.
+\item \textbf{Our plan:} reproduce E1/E3, then extend with E2, fusion (Way 2) and a model-level ablation.
+\end{itemize}
+\vspace{8pt}
+\centering\Large Thank you. Questions?
+\end{frame}
+
+\end{document}
