@@ -1,7 +1,7 @@
 """
 eval.py - Evaluate a trained YOLOv8 model on val and test splits.
 
-Assignment requirements addressed: fileciteturn3file2L28-L31
+Assignment requirements addressed:
 - Load validation + test data and run inference
 - Implement performance evaluation
 - Save/print metrics and generate plots
