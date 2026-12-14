@@ -80,6 +80,10 @@ class YoloDetector:
             max_det=max_det,
             device=self.device,
             verbose=verbose,
+            save=True,
+            project="results",
+            name="detection",
+            exist_ok=True,
         )
 
         parsed: List[List[Detection]] = []

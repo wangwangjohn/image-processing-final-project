@@ -66,7 +66,7 @@
   \hspace*{-0.2cm}\textcolor{accent}{\rule{1.4cm}{1.8pt}}%
 }
 \setbeamertemplate{footline}{%
-  \hspace*{0.9cm}\textcolor{black!45}{\scriptsize Group 1\quad\textbar\quad 室內物件偵測與去陰影}%
+  \hspace*{0.9cm}\textcolor{black!45}{\scriptsize Group 1\quad\textbar\quad Indoor Object Detection + De-shading}%
   \hfill\textcolor{black!45}{\scriptsize\insertframenumber\,/\,\inserttotalframenumber}\hspace*{0.9cm}\vskip0.45cm}
 \setbeamertemplate{title page}{%
   \vspace*{0.2cm}
@@ -83,8 +83,8 @@
   \end{flushleft}
 }
 
-\title[室內物件偵測與去陰影]{Improving Indoor Object Detection by Decomposing Soft Shading}
-\subtitle{期末專題口頭報告 Part I:規劃}
+\title[Indoor Object Detection + De-shading]{Improving Indoor Object Detection by Decomposing Soft Shading}
+\subtitle{期末專題口頭報告 Part I: Planning}
 \author[Group 1]{Group 1 \\ 711583114 王端佑 \\ 711583121 吳思賢 \\ 711583105 葉易峻 \\ (請補上組員)}
 \institute[NTPU]{國立臺北大學}
 \date{2026 年 12 月 15 日}
@@ -102,68 +102,68 @@
 \titlepage
 \end{frame}
 
-\begin{frame}{大綱}
+\begin{frame}{Outline}
 \begin{enumerate}
 \setlength\itemsep{4pt}
-\item 簡介:研究動機與目標
-\item 理論基礎:本質影像分解與去陰影 CNN
-\item 專題心智圖
-\item 專題要求(五項任務)與我們的規劃
-\item 實作前的問題:教授設計 vs.\ 去年專題
-\item 重現去年專題
+\item Introduction：研究動機與目標
+\item The Theory Behind：Intrinsic Image Decomposition 與 De-shading CNN
+\item Mind Map：整理理論之間的關聯
+\item Project Requirements：五項任務與本組規劃
+\item Questions Before Implementation：比較教授構想與去年專題
+\item Reproduction of Previous-year Project
 \end{enumerate}
 \end{frame}
 
 %% ---------------------------------------------------------------
-\begin{frame}{1. 研究動機與目標}
+\begin{frame}{1. Introduction: Motivation and Goal}
 \begin{columns}[T]
 \column{0.52\textwidth}
-\textbf{觀察}
+\textbf{Motivation}
 \begin{itemize}
-\item 室內場景常有柔和陰影、混合光源與遮擋造成的陰影。
-\item 陰影改變亮度與對比,但\emph{不會}改變物體本身。
-\item 偵測器可能把陰影漸層誤認為邊緣或紋理。
+\item 室內場景常受到 Soft Shading、不同光源及遮擋造成的 Shadow 影響。
+\item Shading 會改變影像的亮度與對比，但\emph{不會}改變物件本身。
+\item Detector 可能將 Shading 造成的亮度變化誤認為 Edge 或 Texture。
 \end{itemize}
-\textbf{目標}
+\textbf{Goal}
 \begin{itemize}
-\item 驗證用 CNN \alert{分解柔和陰影}後,能否提升 CNN 偵測器(YOLO)在室內影像的表現。
-\item 以\alert{客觀指標}(mAP)評斷,而不是影像看起來好不好看。
+\item 探討透過 CNN \alert{分解 Soft Shading}，是否能提升 CNN Detector (YOLO) 的室內物件偵測表現。
+\item 以 mAP 等\alert{客觀指標}評估，而非僅觀察影像的視覺效果。
 \end{itemize}
 \column{0.46\textwidth}
-\begin{block}{研究問題}
-\textbf{RQ1} 去陰影能否提升室內偵測?\\[3pt]
-\textbf{RQ2} 何時、為何會變差(資訊遺失、分布偏移)?\\[3pt]
-\textbf{RQ3} 反射率 $\mathbf R$ 與陰影 $\mathbf S$ 各自提供哪些辨識線索?如何有效結合?
+\begin{block}{Research Questions}
+\textbf{RQ1} De-shading 是否有助於 Indoor Object Detection？\\[3pt]
+\textbf{RQ2} 何時及為何會因 Information Loss 或 Distribution Shift 而降低偵測表現？\\[3pt]
+\textbf{RQ3} Reflectance $\mathbf R$ 與 Shading $\mathbf S$ 各自提供哪些辨識線索？如何有效結合？
 \end{block}
 \end{columns}
 \end{frame}
 
-\begin{frame}{1.架構圖}
+\begin{frame}{1. High-level Method Overview}
 \centering
 \includegraphics[width=0.93\textwidth,trim=65 646 58 51,clip,page=2]{../report.pdf}
 
 \vspace{4pt}
-\footnotesize 圖片來源:去年專題報告(Figure 1)。Way 1:先去陰影再偵測;Way 2:把陰影圖當額外線索與原圖融合後再偵測。去年只做了 Way 1。
+\footnotesize Source: Previous-year report, Figure 1. Way 1：先執行 De-shading，再進行偵測。Way 2：將 Shading Map 作為額外資訊，與原始 RGB 進行 Fusion 後再偵測。去年僅完成 Way 1。
 \end{frame}
 
 %% ---------------------------------------------------------------
-\begin{frame}{2. 理論:本質影像分解}
+\begin{frame}{2. The Theory Behind: Intrinsic Image Decomposition}
 \begin{columns}[T]
 \column{0.5\textwidth}
-\textbf{影像形成模型}
+\textbf{Image Formation Model}
 \[
 \mathbf I(\mathbf x)=\mathbf R(\mathbf x)\odot\mathbf S(\mathbf x)
 \;\Longleftrightarrow\;
 \log\mathbf I=\log\mathbf R+\log\mathbf S
 \]
 \begin{itemize}
-\item $\mathbf R$:反射率(物體本身性質)
-\item $\mathbf S$:陰影(照明),空間上\alert{平滑}
-\item 反射率變化產生\alert{銳利}邊緣(Retinex 假設)
+\item $\mathbf R$: Reflectance（物件本身的反射特性）
+\item $\mathbf S$: Shading（光照造成的明暗變化），空間上\alert{平滑}
+\item Reflectance 的變化產生\alert{明顯的 Edge}（Retinex 假設）
 \end{itemize}
-\textbf{不適定:}許多 $(\mathbf R,\mathbf S)$ 組合都能得到同一張 $\mathbf I$,因此需要先驗或學習。
+\textbf{Ill-posed Problem：}不同的 $(\mathbf R,\mathbf S)$ 組合可能產生同一張 $\mathbf I$，因此需要 Prior 或透過模型學習求解。
 \column{0.48\textwidth}
-\textbf{傳統先驗式目標函數}
+\textbf{Prior-based Objective（傳統方法）}
 \[
 \begin{aligned}
 \min_{\mathbf R,\mathbf S}\ &\|\log\mathbf I-\log\mathbf R-\log\mathbf S\|_1\\
@@ -171,19 +171,19 @@
 \end{aligned}
 \]
 \begin{itemize}
-\item 資料保真項 + 稀疏的反射率梯度 + 平滑的陰影。
+\item Data Fidelity Term、Reflectance Gradient Sparsity 與 Shading Smoothness。
 \end{itemize}
 \begin{alertblock}{重點}
-我們要的是\emph{對偵測有用}的分解,不是完美的分解。
+本研究著重於\emph{對偵測有用}的分解結果，而非追求完美的影像分解。
 \end{alertblock}
 \end{columns}
 \end{frame}
 
-\begin{frame}{2. 理論:以學習為基礎的去陰影(CNN)}
+\begin{frame}{2. The Theory Behind: Learning-based De-shading (CNN)}
 \begin{itemize}
-\item 深度本質分解以學到的先驗取代人工設計的先驗(Narihira 等人、CGIntrinsics、Intrinsic Images in the Wild)。
-\item \textbf{NIID-Net}(Luo 等人):針對室內場景,利用\alert{表面法向量知識}區分紋理邊緣與陰影邊緣。
-\item 去年使用\emph{預訓練、僅推論}的 NIID-Net,只保留反射率輸出 $\hat{\mathbf R}$。
+\item Deep Intrinsic Image Decomposition 以 Learned Prior 取代 Hand-crafted Prior（Narihira 等人、CGIntrinsics、Intrinsic Images in the Wild）。
+\item \textbf{NIID-Net}（Luo 等人）：利用\alert{Surface Normal Knowledge}，協助區分室內場景的 Texture Edge 與 Shading Edge。
+\item 去年採用\emph{Pre-trained NIID-Net}，僅執行 Inference，並只保留 Reflectance 輸出 $\hat{\mathbf R}$。
 \end{itemize}
 \vspace{4pt}
 \centering
@@ -199,7 +199,7 @@
 \end{tikzpicture}
 \end{frame}
 
-\begin{frame}{3.心智圖}
+\begin{frame}{3. Mind Map}
 \centering
 \begin{tikzpicture}[
   mm/.style={draw=accent!70,rounded corners=2pt,fill=white,align=center,font=\scriptsize,inner sep=4pt,text width=3.5cm},
@@ -225,100 +225,102 @@
 \end{frame}
 
 %% ---------------------------------------------------------------
-\begin{frame}{4. 專題要求:五項任務(各 20\%)}
+\begin{frame}{4. Project Requirements (20\% Each)}
 \small
 \begin{tabular}{@{}p{2.6cm}p{6.1cm}p{4.4cm}@{}}
 \toprule
-\textbf{任務} & \textbf{繳交內容} & \textbf{我們的規劃}\\
+\textbf{Task} & \textbf{Requirements} & \textbf{Our Plan}\\
 \midrule
-建立實驗資料 & 公開資料集;train / val / test 資訊;訓練資料 $\ge$ 10,000 筆;代表性影像與主觀觀察;資料分布的量化分析 & SUN RGB-D 2D 框,取最常見 12 類,80/10/10 切分,類別直方圖、JS divergence \\[3pt]
-模型實作 & 架構圖(高層概述與詳細 forward 流程);含驗證的 \texttt{model.py};含 loss 曲線與超參數的 \texttt{train.py} & YOLOv8 包裝 + 去陰影前端;Adam、100 epochs、640 px \\[3pt]
-實驗分析 & 指標與 ablation 說明;\texttt{eval.py}(val + test);\texttt{ablation\_study.py} & mAP/P/R、各類別 AP、ablation:\#1 資料分組、\#2 強陰影與稀疏物體、\#3 CNN + loss \\[3pt]
-口頭報告 & Part I 規劃(今天)、Part II 進度 & --- \\
-期末報告 & 完整書面報告 & --- \\
+Experiment Data Building & 公開 Dataset、Train/Val/Test 資訊、Training Samples $\ge$ 10,000 筆、代表性影像、主觀觀察與資料分布的量化分析 & SUN RGB-D 2D Bounding Box；取最常見 12 類、80/10/10 Dataset Split、Class Histogram、JS Divergence \\[3pt]
+Model Implementation & 架構圖(High-level Overview 與 Detailed Forward Workflow); 含驗證的 \texttt{model.py}; 含 Loss Curve 與 Hyperparameters 的 \texttt{train.py} & YOLOv8 Wrapper + De-shading 前端；Adam、100 Epochs、640 px \\[3pt]
+Experimental Analysis & 指標與 Ablation 說明;\texttt{eval.py}(val + test);\texttt{ablation\_study.py} & mAP/P/R、各類別 AP、Ablation:\#1 資料分組、\#2 Strong Shading 與 Sparse Objects、\#3 CNN + Loss \\[3pt]
+Oral Presentation & Part I: Planning（今天）、Part II: Progress & --- \\
+Final Report & 完整書面報告 & --- \\
 \bottomrule
 \end{tabular}
 \end{frame}
 
-\begin{frame}{4. 資料集規劃與實驗設計}
+\begin{frame}{4. Dataset and Experimental Design}
+\small
 \begin{columns}[T]
 \column{0.5\textwidth}
-\textbf{去年資料集:SUN RGB-D(Kaggle 2D)}
+\textbf{Previous-year Dataset: SUN RGB-D (Kaggle 2D)}
 \begin{itemize}
-\item 10,335 張影像、80,220 個框、1,068 種類別名稱(長尾分布)
-\item 取最常見 12 類(52,750 個框,占 65.8\%)
-\item 隨機切分 80/10/10,seed 42
+\item 10,335 張影像、80,220 個 Bounding Boxes、1,068 種類別名稱（Long-tailed Distribution）
+\item 取最常見 12 類（52,750 個 Bounding Boxes，占 65.8\%）
+\item Random Split 80/10/10，Seed = 42
 \end{itemize}
-\small
+\small\setlength{\tabcolsep}{4pt}
 \begin{tabular}{lrrr}
 \toprule
  & Train & Val & Test\\
 \midrule
-影像(原始) & 8,268 & 1,033 & 1,034\\
-影像(非空標註) & 7,446 & 918 & 923\\
+原始影像 & 8,268 & 1,033 & 1,034\\
+影像（Non-empty Labels） & 7,446 & 918 & 923\\
 \bottomrule
 \end{tabular}
 \column{0.48\textwidth}
-\textbf{對照實驗}
+\textbf{Controlled Experiments}
 \begin{center}
-\begin{tabular}{lll}
+\small\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lll@{}}
 \toprule
- & 訓練 & 測試\\
+ & Train & Test\\
 \midrule
-E1 基準 & RGB & RGB\\
-E2 測試時去陰影 & RGB & $\hat R$\\
-E3 配對去陰影 & $\hat R$ & $\hat R$\\
-E4 融合* & RGB+$\hat S$ & RGB+$\hat S$\\
-僅陰影* & $\hat S$ & $\hat S$\\
+E1 Baseline & RGB & RGB\\
+E2 Test-time De-shading & RGB & $\hat R$\\
+E3 Matched De-shading & $\hat R$ & $\hat R$\\
+E4 Fusion* & RGB+$\hat S$ & RGB+$\hat S$\\
+Shading-only* & $\hat S$ & $\hat S$\\
 \bottomrule
 \end{tabular}
 \end{center}
-\scriptsize E1/E3 為去年已完成,E2 未完成。*為本組待確認的延伸實驗(E4 為教授的 Way 2)。
+\scriptsize E1/E3 為去年已完成項目；E2 未完成。*為本組待確認的延伸實驗（E4 為教授的 Way 2）。
 \end{columns}
 \vspace{4pt}
 \begin{alertblock}{待釐清}
-訓練資料需 $\ge$ 10,000 筆,但全資料集僅 10,335 張(去年有效 7,446 張),計算方式待確認。
+Training Samples 需 $\ge$ 10,000 筆，但整個 Dataset 僅 10,335 張影像（去年有效訓練影像為 7,446 張），計算方式仍待確認。
 \end{alertblock}
 \end{frame}
 
 %% ---------------------------------------------------------------
-\begin{frame}{4. 資料範例與前處理流程}
+\begin{frame}{4. Dataset Samples and Preprocessing}
 \begin{columns}[T]
 \column{0.52\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/samples.jpg}\\[2pt]
-\scriptsize 本組轉換後的測試集影像(隨機 6 張)與 YOLO 標註框
+\scriptsize 本組轉換後的 Test Set 影像（隨機 6 張）與 YOLO Bounding Boxes
 \column{0.46\textwidth}
 \centering
 \includegraphics[width=\linewidth]{figures/pipeline.png}\\[2pt]
-\scriptsize 圖片來源:去年專題報告(Figure 3)
+\scriptsize Source: Previous-year report, Figure 3.
 \end{columns}
 \end{frame}
 
 %% ---------------------------------------------------------------
-\begin{frame}{4. Ablation 規劃(老師白板)}
+\begin{frame}{4. Ablation Study: Proposed Plan}
 \small
 \begin{tabular}{@{}p{0.8cm}p{2.5cm}p{5.5cm}p{4.0cm}@{}}
 \toprule
- & \textbf{變因} & \textbf{設定} & \textbf{比較}\\
+ & \textbf{Factor} & \textbf{Setting} & \textbf{Comparison}\\
 \midrule
-\#1 & 資料分組 & 柔和陰影 soft shading(漸進)與強烈的物體影 hard shading / shadow:混合訓練 vs.\ 分開訓練與檢驗 & 混合(「四不像」)vs.\ 各組分開的模型\\[3pt]
-\#2 & 新資料 & 強陰影、稀疏物體;另觀察強紋理與弱紋理 & 陰影越強,去陰影的幫助是否越大?\\[3pt]
-\#3 & 模型架構 & CNN 分出 texture(去陰影)與 shading 兩支,可各別檢驗,也可融合後送進偵測器,並加上額外 loss & 只有偵測器 vs.\ CNN + loss\\
+\#1 & Data Grouping & Soft Shading（漸進）與 Hard Shading / Shadow（物體投影）: 比較混合訓練與分組訓練及檢驗 & 混合（「四不像」）與各組分別訓練的模型\\[3pt]
+\#2 & New Dataset & Strong Shading、Sparse Objects；另觀察 Rich Texture 與 Weak Texture & Shading 越強，De-shading 是否越有幫助？\\[3pt]
+\#3 & Model Architecture & CNN 分解出 Texture (De-shading) 與 Shading；分別檢驗或進行 Fusion 後輸入 Detector，並加入 Additional Loss & 只有 Detector vs.\ CNN + Loss\\
 \bottomrule
 \end{tabular}
-\vspace{6pt}
+\vspace{2pt}
 
-\textbf{另外提到:}強紋理 vs.\ 弱紋理。紋理弱時,偵測器分不出亮度變化是來自紋理還是陰影。
+\textbf{Rich / Weak Texture：}Texture 較弱時，Detector 難以區分亮度變化來自 Texture 或 Shading。
 
-\textbf{主實驗}仍是基準 E1/E3(與 E2),所以 \#1--\#3 就是\alert{ablation study}(\texttt{ablation\_study.py})。
+\textbf{主實驗}仍為 Baseline E1/E3（與 E2），因此 \#1--\#3 就是\alert{Ablation Study}(\texttt{ablation\_study.py})。
 
-\begin{block}{規劃說明}
-\small 以上為依教授課堂板書整理的研究方向;分組定義、融合方式與 loss 設計仍需確認。先建立 E1/E3 基準,再逐項控制變因。
+\begin{block}{Planning Note}
+\small 以上為根據教授課堂板書整理的研究方向；分組定義、Fusion 方式與 Loss 設計仍需確認。先建立 E1/E3 Baseline，再逐項控制變因。
 \end{block}
 \end{frame}
 
-\begin{frame}{4. Ablation \#3:加上 loss 訓練的去陰影 CNN}
+\begin{frame}{4. Ablation \#3: Decomposition and Optimization}
 \centering
 
 \begin{tikzpicture}
@@ -341,52 +343,53 @@ E4 融合* & RGB+$\hat S$ & RGB+$\hat S$\\
 \node[font=\scriptsize,red!70!black] at (4.8,0.9) {$+\mathcal L_{det}$};
 \node[font=\scriptsize,gray] at (-1.6,0) {CNN};
 \end{tikzpicture}
-\par\scriptsize 實線:融合;虛線:本組擬比較的各別輸入路徑(非同時執行)。
+\par\scriptsize 實線：Fusion；虛線：本組擬比較的各別輸入路徑（非同時執行）。
 
 \vspace{2pt}
 \begin{itemize}
-\item 先比較只用反射率(texture)、只用陰影與融合三種輸入的偵測結果。
-\item 本質分解 $=$ 去陰影 $+$ 最佳化:CNN 要訓練,而不是只做推論。
-\item 待確認:各個 $+\mathcal L$ 加在哪裡(分解、偵測器,或兩者)。
+\item 先比較 Reflectance-only (Texture)、Shading-only 與 Fusion 三種輸入的偵測結果。
+\item Intrinsic Image Decomposition $=$ De-shading $+$ Optimization: CNN 需要進行 Training，而非僅執行 Inference。
+\item 待確認：各個 $+\mathcal L$ 應作用於 Decomposition CNN、Object Detector，或兩者。
 \end{itemize}
 \end{frame}
 
-\begin{frame}{5. 實作前的問題:教授設計 vs.\ 去年專題}
+\begin{frame}{5. Questions Before Implementation: Comparison}
 \small
 \begin{tabular}{@{}p{2.3cm}p{5.0cm}p{5.4cm}@{}}
 \toprule
- & \textbf{教授的設計} & \textbf{去年專題}\\
+ & \textbf{Professor\textquotesingle s Design} & \textbf{Previous-year Project}\\
 \midrule
-流程 & Way 1(前處理)與 Way 2(陰影作為額外線索) & 只做 Way 1($\hat R\!\to\!$YOLO),融合列為未來工作\\[3pt]
-去陰影 CNN & CNN 是方法的一部分 & 直接使用現成 NIID-Net,僅推論、只取反射率輸出\\[3pt]
-實驗 & 與原始影像的基準比較 & 只做 E1 與 E3,略過 E2\\[3pt]
-Ablation & 針對\emph{我們的模型}:資料分組與帶 loss 的 CNN 分支(\#1--\#3) & 只掃評估階段的 NMS-IoU 與信心度門檻\\[3pt]
-資料 & 訓練資料 $\ge$ 10,000 筆 & 7,446 張訓練影像(12 類共 52,750 個框)\\[3pt]
-\texttt{model.py} & 實作詳細流程 & 只是 Ultralytics \texttt{predict} 的薄包裝\\
+Workflow & Way 1（Preprocessing）與 Way 2（Shading 作為額外資訊） & 只做 Way 1($\hat R\!\to\!$YOLO), Fusion 列為未來工作\\[3pt]
+De-shading CNN & CNN 是方法的一部分 & 直接使用現成 NIID-Net，僅執行 Inference，並只取 Reflectance 輸出\\[3pt]
+Experiments & 與原始影像的 Baseline 比較 & 完成 E1 與 E3，未完成 E2\\[3pt]
+Ablation Study & 針對\emph{我們的模型}: 資料分組與帶 Loss 的 CNN 分支(\#1--\#3) & 僅調整評估階段的 NMS IoU 與 Confidence Threshold\\[3pt]
+Dataset & 訓練資料 $\ge$ 10,000 筆 & 7,446 張訓練影像(12 類共 52,750 個 Bounding Boxes)\\[3pt]
+\texttt{model.py} & 實作 Detailed Forward Workflow & 僅封裝 Ultralytics \texttt{predict} 流程\\
 \bottomrule
 \end{tabular}
 \end{frame}
 
-\begin{frame}{5. 我們的問題}
+\begin{frame}{5. Questions Before Implementation}
 \begin{enumerate}
 \setlength\itemsep{5pt}
-\item \textbf{資料量:}「10,000 筆」是指影像還是標註框?SUN RGB-D 只有 10,335 張,可以用框數計算,或再加入第二個資料集嗎?
-\item \textbf{各別檢驗與融合:}是否應分別訓練只用反射率、只用陰影的偵測器,再比較融合(RGB + $\hat S$)?Way 2 一定要實作嗎?
-\item \textbf{預訓練去陰影模型:}\texttt{model.py} 可以只用僅推論的 NIID-Net 嗎?還是必須自己實作或微調 CNN?
-\item \textbf{Ablation:}\#1(柔和/強烈陰影混合 vs.\ 分開)、\#2(強陰影、稀疏物體)、\#3(CNN + loss)是否足夠?柔和 vs.\ 強烈陰影、強 vs.\ 弱紋理要怎麼定義?稀疏物體的資料從哪裡來?
-\item \textbf{預訓練不匹配:}YOLO 權重是以 RGB 預訓練,$\hat R$ 輸入可能失去遷移優勢。為了公平比較,是否也要從頭訓練?
-\item \textbf{\#3 的 loss:}各個 $+\mathcal L$ 加在哪裡(分解、偵測器,或兩者)?「分開訓練」是兩個模型,還是一個模型分子集評估?
+\item \textbf{Dataset Size：}「10,000 筆」是指影像數量還是 Bounding Boxes？SUN RGB-D 僅有 10,335 張，是否可用 Bounding Box 數量計算，或加入其他 Dataset？
+\item \textbf{Individual Evaluation and Fusion：}是否應分別訓練 Reflectance-only、Shading-only Detector，再比較 Fusion (RGB + $\hat S$)？Way 2 是否必須實作？
+\item \textbf{Pre-trained De-shading Model：}\texttt{model.py} 可以只使用 NIID-Net 進行 Inference？還是必須自行實作或 Fine-tune CNN？
+\item \textbf{Ablation Study：}\#1(Soft / Hard Shading 混合 vs.\ 分開)、\#2(Strong Shading、Sparse Objects)、\#3(CNN + Loss)是否足夠？如何定義 Soft / Hard Shading、Rich / Weak Texture？如何取得 Sparse Objects 資料？
+\item \textbf{Pre-training Mismatch：}YOLO 權重以 RGB 進行 Pre-training，$\hat R$ 輸入可能失去 Transfer Learning 的優勢。為公平比較，是否也要 Training from Scratch？
+\item \textbf{Additional Loss（\#3）：}各個 $+\mathcal L$ 應作用於分解模型、Detector 或兩者？「分開訓練」是訓練兩個模型，還是以同一模型分組評估？
 \end{enumerate}
 \end{frame}
 
 %% ---------------------------------------------------------------
-\begin{frame}{6. 重現:去年的結果(目標)}
+\begin{frame}{6. Reproduction: Previous-year Results}
 \small
 \begin{columns}[T]
 \column{0.55\textwidth}
+\setlength{\tabcolsep}{4pt}
 \begin{tabular}{llccc}
 \toprule
-資料 & 設定 & P & R & mAP@.5:.95\\
+Split & Setting & P & R & mAP@.5:.95\\
 \midrule
 Val & E1 RGB$\to$RGB & 0.647 & 0.616 & 0.485\\
 Val & E3 $\hat R\to\hat R$ & 0.651 & 0.563 & 0.445\\
@@ -396,58 +399,58 @@ Test & E3 $\hat R\to\hat R$ & 0.663 & 0.545 & 0.431\\
 \end{tabular}
 
 \vspace{6pt}
-設定:YOLOv8n(預訓練)、100 epochs、640 px、batch 16、Adam、lr $10^{-3}$、patience 20。
+Training Settings：Pre-trained YOLOv8n、100 Epochs、640 px、Batch Size = 16、Adam、Learning Rate = $10^{-3}$、Patience = 20。
 \column{0.42\textwidth}
-\textbf{去年的發現}
+\textbf{Previous-year Findings}
 \begin{itemize}
-\item 去陰影\alert{沒有}幫助:test mAP@.5:.95 下降 $0.050$。
-\item 主要是漏偵測增加(recall 降低)。
-\item 退步最多的類別:\texttt{lamp}、\texttt{sofa\_chair}。
-\item 少數案例中 $\hat R$ 能去除誤報。
+\item De-shading \alert{未改善}整體偵測表現：Test mAP@.5:.95 下降 $0.050$。
+\item 主要為 False Negatives 增加（Recall 下降）。
+\item AP 下降最多的類別：\texttt{lamp}、\texttt{sofa\_chair}。
+\item 少數案例中，$\hat R$ 能減少 False Positives。
 \end{itemize}
 \end{columns}
-\vspace{4pt}\centering\scriptsize 資料來源:去年報告 Table 4。此處為去年數據,並非本組重現結果。
+\vspace{4pt}\centering\scriptsize Source: Previous-year report, Table 4. 此處為去年數據，並非本組重現結果。
 \end{frame}
 
-\begin{frame}{6. 重現:去年結果圖(目標)}
+\begin{frame}{6. Reproduction: Previous-year Visual Results}
 \centering
 \includegraphics[height=0.40\textheight]{figures/pr_e3.png}\\[1pt]
-\scriptsize PR 曲線(去年 test, E3;Figure 5)\\[8pt]
+\scriptsize PR Curve（去年 Test Set，E3；Figure 5）\\[8pt]
 \includegraphics[width=0.92\linewidth]{figures/qual_e3.png}\\[1pt]
-\scriptsize E3 偵測較好的案例:E1 預測 / 標註 / E3 預測(Figure 7)\\[6pt]
-皆為去年報告的圖,並非本組重現結果;本組 E1/E3 跑完後會換成自己的圖。
+\scriptsize E3 偵測較好的案例： E1 Prediction / Ground Truth / E3 Prediction(Figure 7)\\[6pt]
+以上皆為去年報告的圖，並非本組重現結果；完成 E1/E3 後將替換為本組結果。
 \end{frame}
 
 %% ---------------------------------------------------------------
-\begin{frame}{6. 重現:進度與後續步驟}
+\begin{frame}{6. Reproduction: Progress and Next Steps}
 \small
 \begin{tabular}{@{}p{5.7cm}p{2.2cm}p{4.8cm}@{}}
 \toprule
-\textbf{步驟} & \textbf{狀態} & \textbf{備註}\\
+\textbf{Task} & \textbf{Status} & \textbf{Notes}\\
 \midrule
-閱讀去年報告與程式碼(\texttt{model/train/eval/ablation}) & 完成 & 程式碼為 YOLOv8 包裝\\
-下載 SUN RGB-D 並轉成 YOLO 格式 & 待更新 & 12 類、seed 42\\
-用 NIID-Net 產生 $\hat R$(另保留 $\hat S$) & 待更新 & 檔名、尺寸與標註保持對應\\
-訓練 E1 與 E3(YOLOv8n) & 待更新 & 超參數相同\\
-評估並與去年數字比較 & 待更新 & 檢查差距是否在小範圍內\\
-延伸:E2、僅陰影與融合 RGB+$\hat S$ & 規劃中 & 各別檢驗與互補性分析\\
-Ablation \#1--\#3(分組、新資料、CNN + loss) & 規劃中 & 老師白板\\
+閱讀去年報告與程式碼(\texttt{model/train/eval/ablation}) & 完成 & 程式碼為 YOLOv8 Wrapper\\
+下載 SUN RGB-D，轉為 YOLO Format & 待更新 & 12 Classes、Seed = 42\\
+用 NIID-Net 產生 $\hat R$(另保留 $\hat S$) & 待更新 & 檔名、尺寸與 Annotation 保持對應\\
+訓練 E1 與 E3(YOLOv8n) & 待更新 & 使用一致的 Hyperparameters\\
+評估並比較去年結果 & 待更新 & 確認結果差異是否在合理的小範圍內\\
+延伸 E2、Shading-only 與 Fusion RGB+$\hat S$ & 規劃中 & 各別檢驗與互補性分析\\
+Ablation \#1--\#3(分組、新資料、CNN + Loss) & 規劃中 & 教授課堂板書\\
 \bottomrule
 \end{tabular}
 \vspace{6pt}
 
-\textbf{時程:}重現 E1/E3 $\rightarrow$ 加入 E2 與融合 $\rightarrow$ ablation \#1--\#3 $\rightarrow$ Part II 進度報告 $\rightarrow$ 期末報告。
+\textbf{Progress Plan：}重現 E1/E3 $\rightarrow$ 加入 E2 與 Fusion $\rightarrow$ Ablation \#1--\#3 $\rightarrow$ Part II 進度報告 $\rightarrow$ 期末報告。
 \end{frame}
 
-\begin{frame}{總結}
+\begin{frame}{Conclusion}
 \begin{itemize}
-\item \textbf{目標:}分解柔和陰影是否能幫助室內物件偵測?
-\item \textbf{去年結果:}以去陰影完全取代輸入,mAP 下降 0.05。
-\item \textbf{理論:}$\mathbf I=\mathbf R\odot\mathbf S$,以學習式(NIID-Net)分解。
-\item \textbf{我們的計畫:}先重現 E1/E3,再探討反射率與陰影各自的辨識能力、融合(Way 2)與 ablation \#1--\#3(含額外 loss 的作用)。
+\item \textbf{Goal：}探討分解 Soft Shading 是否有助於 Indoor Object Detection。
+\item \textbf{Previous-year Results：}以 De-shading 影像完全取代原始輸入，mAP 下降 0.05。
+\item \textbf{Theory：}$\mathbf I=\mathbf R\odot\mathbf S$，透過 Learning-based Method (NIID-Net) 分解影像。
+\item \textbf{Our Plan：}先重現 E1/E3，再探討 Reflectance 與 Shading 各自的辨識能力、Fusion (Way 2) 與 Ablation \#1--\#3（包含 Additional Loss 的作用）。
 \end{itemize}
 \vspace{8pt}
-\centering\Large 謝謝聆聽,歡迎提問
+\centering\Large Thank You! 歡迎提問
 \end{frame}
 
 \end{document}
