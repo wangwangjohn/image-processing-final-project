@@ -86,7 +86,6 @@
 \begin{enumerate}
 \setlength\itemsep{4pt}
 \item 簡介:研究動機與目標
-\item 理論基礎:本質影像分解、去陰影 CNN、偵測器 loss
 \item 專題心智圖
 \item 專題要求(五項任務)與我們的規劃
 \item 實作前的問題:教授設計 vs.\ 去年專題
@@ -127,87 +126,7 @@
 \end{frame}
 
 %% ---------------------------------------------------------------
-\begin{frame}{2. 理論:本質影像分解}
-\begin{columns}[T]
-\column{0.5\textwidth}
-\textbf{影像形成模型}
-\[
-\mathbf I(\mathbf x)=\mathbf R(\mathbf x)\odot\mathbf S(\mathbf x)
-\;\Longleftrightarrow\;
-\log\mathbf I=\log\mathbf R+\log\mathbf S
-\]
-\begin{itemize}
-\item $\mathbf R$:反射率(物體本身性質)
-\item $\mathbf S$:陰影(照明),空間上\alert{平滑}
-\item 反射率變化產生\alert{銳利}邊緣(Retinex 假設)
-\end{itemize}
-\textbf{不適定:}許多 $(\mathbf R,\mathbf S)$ 組合都能得到同一張 $\mathbf I$,因此需要先驗或學習。
-\column{0.48\textwidth}
-\textbf{傳統先驗式目標函數}
-\[
-\begin{aligned}
-\min_{\mathbf R,\mathbf S}\ &\|\log\mathbf I-\log\mathbf R-\log\mathbf S\|_1\\
-&+\lambda_R\|\nabla\log\mathbf R\|_1+\lambda_S\|\nabla\log\mathbf S\|_2^2
-\end{aligned}
-\]
-\begin{itemize}
-\item 資料保真項 + 稀疏的反射率梯度 + 平滑的陰影。
-\end{itemize}
-\begin{alertblock}{重點}
-我們要的是\emph{對偵測有用}的分解,不是完美的分解。
-\end{alertblock}
-\end{columns}
-\end{frame}
-
-\begin{frame}{2. 理論:以學習為基礎的去陰影(CNN)}
-\begin{itemize}
-\item 深度本質分解以學到的先驗取代人工設計的先驗(Narihira 等人、CGIntrinsics、Intrinsic Images in the Wild)。
-\item \textbf{NIID-Net}(Luo 等人):針對室內場景,利用\alert{表面法向量知識}區分紋理邊緣與陰影邊緣。
-\item 去年使用\emph{預訓練、僅推論}的 NIID-Net,只保留反射率輸出 $\hat{\mathbf R}$。
-\end{itemize}
-\vspace{4pt}
-\centering
-\begin{tikzpicture}
-\node[box] (i) {RGB $I$};
-\node[box,right=10mm of i] (n) {預訓練 CNN\\(NIID-Net)};
-\node[box,above right=2mm and 12mm of n] (r) {反射率 $\hat{\mathbf R}$};
-\node[box,right=12mm of n] (s) {陰影 $\hat{\mathbf S}$};
-\node[box,below right=2mm and 12mm of n] (nn) {法向量};
-\draw[arr] (i)--(n); \draw[arr] (n)--(r); \draw[arr] (n)--(s); \draw[arr] (n)--(nn);
-\node[right=2mm of r,font=\scriptsize,gray] {Way 1};
-\node[right=2mm of s,font=\scriptsize,gray] {Way 2};
-\end{tikzpicture}
-\end{frame}
-
-\begin{frame}{2. 理論:偵測器(YOLOv8)的 Loss 與評估指標}
-\begin{columns}[T]
-\column{0.52\textwidth}
-\textbf{訓練 loss}(anchor-free、解耦式 head)
-\[
-\mathcal L=\lambda_{box}\,\mathcal L_{CIoU}+\lambda_{dfl}\,\mathcal L_{DFL}+\lambda_{cls}\,\mathcal L_{BCE}
-\]
-\begin{itemize}
-\item $\mathcal L_{CIoU}=1-\mathrm{IoU}+\dfrac{\rho^2(b,b^{gt})}{c^2}+\alpha v$
-\item $\mathcal L_{DFL}$:對框邊界分布的 distribution focal loss
-\item $\mathcal L_{BCE}$:各類別的二元交叉熵
-\end{itemize}
-\column{0.46\textwidth}
-\textbf{評估}
-\begin{itemize}
-\item Precision $=\frac{TP}{TP+FP}$,Recall $=\frac{TP}{TP+FN}$
-\item 各類別 $AP=\int_0^1 p(r)\,dr$
-\item 對所有類別平均得 mAP@0.5、mAP@0.5:0.95
-\item NMS IoU 與信心度門檻會影響 P/R
-\end{itemize}
-\end{columns}
-\vspace{4pt}
-\begin{block}{比較原則}
-同一個偵測器、同樣的超參數、同樣的切分與標註,只改變\alert{輸入表示}。
-\end{block}
-\end{frame}
-
-%% ---------------------------------------------------------------
-\begin{frame}{3.心智圖}
+\begin{frame}{2.心智圖}
 \centering
 \begin{tikzpicture}[
   mm/.style={draw=accent!70,rounded corners=2pt,fill=white,align=center,font=\scriptsize,inner sep=4pt,text width=3.5cm},
@@ -233,7 +152,7 @@
 \end{frame}
 
 %% ---------------------------------------------------------------
-\begin{frame}{4. 專題要求:五項任務(各 20\%)}
+\begin{frame}{3. 專題要求:五項任務(各 20\%)}
 \small
 \begin{tabular}{@{}p{2.6cm}p{6.1cm}p{4.4cm}@{}}
 \toprule
@@ -248,7 +167,7 @@
 \end{tabular}
 \end{frame}
 
-\begin{frame}{4. 資料集規劃與實驗設計}
+\begin{frame}{3. 資料集規劃與實驗設計}
 \begin{columns}[T]
 \column{0.5\textwidth}
 \textbf{SUN RGB-D(Kaggle 2D 版本)}
@@ -289,7 +208,7 @@ E4 融合* & RGB+$\hat S$ & RGB+$\hat S$\\
 \end{frame}
 
 %% ---------------------------------------------------------------
-\begin{frame}{4. Ablation 規劃(老師白板)}
+\begin{frame}{3. Ablation 規劃(老師白板)}
 \small
 \begin{tabular}{@{}p{0.8cm}p{2.5cm}p{5.5cm}p{4.0cm}@{}}
 \toprule
@@ -307,7 +226,7 @@ E4 融合* & RGB+$\hat S$ & RGB+$\hat S$\\
 \textbf{主實驗}仍是基準 E1/E3(與 E2),所以 \#1--\#3 就是\alert{ablation study}(\texttt{ablation\_study.py})。
 \end{frame}
 
-\begin{frame}{4. Ablation \#3:加上 loss 訓練的去陰影 CNN}
+\begin{frame}{3. Ablation \#3:加上 loss 訓練的去陰影 CNN}
 \centering
 
 \begin{tikzpicture}
@@ -336,7 +255,7 @@ E4 融合* & RGB+$\hat S$ & RGB+$\hat S$\\
 \end{itemize}
 \end{frame}
 
-\begin{frame}{5. 實作前的問題:教授設計 vs.\ 去年專題}
+\begin{frame}{4. 實作前的問題:教授設計 vs.\ 去年專題}
 \small
 \begin{tabular}{@{}p{2.3cm}p{5.0cm}p{5.4cm}@{}}
 \toprule
@@ -352,7 +271,7 @@ Ablation & 針對\emph{我們的模型}:資料分組與帶 loss 的 CNN 分支(\
 \end{tabular}
 \end{frame}
 
-\begin{frame}{5. 我們的問題}
+\begin{frame}{4. 我們的問題}
 \begin{enumerate}
 \setlength\itemsep{5pt}
 \item \textbf{資料量:}「10,000 筆」是指影像還是標註框?SUN RGB-D 只有 10,335 張,可以用框數計算,或再加入第二個資料集嗎?
@@ -365,7 +284,7 @@ Ablation & 針對\emph{我們的模型}:資料分組與帶 loss 的 CNN 分支(\
 \end{frame}
 
 %% ---------------------------------------------------------------
-\begin{frame}{6. 重現:去年的結果(目標)}
+\begin{frame}{5. 重現:去年的結果(目標)}
 \small
 \begin{columns}[T]
 \column{0.55\textwidth}
@@ -393,7 +312,7 @@ Test & E3 $\hat R\to\hat R$ & 0.663 & 0.545 & 0.431\\
 \end{columns}
 \end{frame}
 
-\begin{frame}{6. 重現:進度與後續步驟}
+\begin{frame}{5. 重現:進度與後續步驟}
 \small
 \begin{tabular}{@{}p{5.7cm}p{2.2cm}p{4.8cm}@{}}
 \toprule
@@ -416,7 +335,6 @@ Ablation \#1--\#3(分組、新資料、CNN + loss) & 規劃中 & 老師白板\\
 \begin{frame}{總結}
 \begin{itemize}
 \item \textbf{目標:}分解柔和陰影是否能幫助室內物件偵測?
-\item \textbf{理論:}$\mathbf I=\mathbf R\odot\mathbf S$,以學習式(NIID-Net)分解,並用 YOLOv8 的 mAP 評估。
 \item \textbf{去年結果:}以去陰影完全取代輸入,mAP 下降 0.05。
 \item \textbf{我們的計畫:}先重現 E1/E3,再延伸 E2、融合(Way 2)與 ablation \#1--\#3。
 \end{itemize}
