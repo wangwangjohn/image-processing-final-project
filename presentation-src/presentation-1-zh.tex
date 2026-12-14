@@ -1,6 +1,7 @@
 \documentclass[aspectratio=169,10pt]{beamer}
-\usetheme{Madrid}
+\usetheme{default}
 \usecolortheme{default}
+\usepackage{xcolor}
 \usepackage{amsmath,amssymb}
 \usepackage{booktabs}
 \usepackage{fontspec}
@@ -14,7 +15,53 @@
 \usepackage{tikz}
 \usetikzlibrary{shapes.geometric,arrows.meta,positioning,fit}
 \setbeamertemplate{navigation symbols}{}
+
+% ---------- minimal modern style: dark titles, white space, one accent colour ----------
+\definecolor{ink}{HTML}{1B2A41}      % dark navy: titles and emphasis
+\definecolor{accent}{HTML}{0E7C86}   % single accent colour (teal)
+\definecolor{softgray}{HTML}{F4F5F7}
+\setbeamersize{text margin left=0.9cm,text margin right=0.9cm}
+\setbeamercolor{normal text}{fg=black!80,bg=white}
+\setbeamercolor{frametitle}{fg=ink}
+\setbeamercolor{title}{fg=ink}
+\setbeamercolor{item}{fg=accent}
+\setbeamercolor{itemize item}{fg=accent}
+\setbeamercolor{itemize subitem}{fg=accent}
+\setbeamercolor{enumerate item}{fg=accent}
+\setbeamercolor{alerted text}{fg=red!65!black}
+\setbeamerfont{frametitle}{size=\Large,series=\bfseries}
 \setbeamertemplate{itemize items}[circle]
+\setbeamertemplate{enumerate items}[default]
+\setbeamertemplate{blocks}[default]
+\setbeamercolor{block title}{fg=accent,bg=white}
+\setbeamercolor{block body}{fg=black!80,bg=softgray}
+\setbeamercolor{block title alerted}{fg=red!65!black,bg=white}
+\setbeamercolor{block body alerted}{fg=black!80,bg=red!4}
+\setbeamerfont{block title}{series=\bfseries}
+
+\setbeamertemplate{frametitle}{%
+  \vskip1.1ex
+  \hspace*{-0.2cm}{\usebeamerfont{frametitle}\usebeamercolor[fg]{frametitle}\insertframetitle}\par
+  \vskip0.5ex
+  \hspace*{-0.2cm}\textcolor{accent}{\rule{1.4cm}{1.8pt}}%
+}
+\setbeamertemplate{footline}{%
+  \hspace*{0.9cm}\textcolor{black!45}{\scriptsize Group 1\quad\textbar\quad 室內物件偵測與去陰影}%
+  \hfill\textcolor{black!45}{\scriptsize\insertframenumber\,/\,\inserttotalframenumber}\hspace*{0.9cm}\vskip0.45cm}
+\setbeamertemplate{title page}{%
+  \vspace*{0.2cm}
+  \begin{flushleft}
+  {\usebeamerfont{title}\huge\bfseries\color{ink}\inserttitle\par}
+  \vskip0.5em
+  {\large\color{accent}\insertsubtitle\par}
+  \vskip0.7em
+  \textcolor{accent}{\rule{2.2cm}{2.2pt}}\par
+  \vskip0.7em
+  {\small\color{black!80}\insertauthor\par}
+  \vskip0.5em
+  {\small\color{black!55}\insertinstitute\quad\textbar\quad\insertdate\par}
+  \end{flushleft}
+}
 
 \title[室內物件偵測與去陰影]{Improving Indoor Object Detection by Decomposing Soft Shading}
 \subtitle{期末專題口頭報告 Part I:規劃}
@@ -23,15 +70,15 @@
 \date{2026 年 12 月 15 日}
 
 \tikzset{
-  box/.style={draw,rounded corners,align=center,fill=blue!8,minimum height=8mm,font=\small,inner sep=4pt},
-  obox/.style={box,fill=orange!15},
-  gbox/.style={box,fill=green!12},
+  box/.style={draw=black!55,rounded corners=2pt,align=center,fill=black!3,minimum height=8mm,font=\small,inner sep=4pt},
+  obox/.style={box,draw=accent,fill=accent!12},
+  gbox/.style={box,draw=accent,fill=white},
   arr/.style={-{Latex[length=2mm]},thick}
 }
 
 \begin{document}
 
-\begin{frame}
+\begin{frame}[plain]
 \titlepage
 \end{frame}
 
@@ -163,18 +210,18 @@
 \begin{frame}{3.心智圖}
 \centering
 \begin{tikzpicture}[
-  mm/.style={draw,rounded corners,align=center,font=\scriptsize,inner sep=4pt,text width=3.5cm},
-  root/.style={draw,rounded corners,fill=blue!70!black,text=white,align=center,font=\small\bfseries,inner sep=7pt},
-  arr/.style={thick,gray},
+  mm/.style={draw=accent!70,rounded corners=2pt,fill=white,align=center,font=\scriptsize,inner sep=4pt,text width=3.5cm},
+  root/.style={draw=ink,rounded corners=2pt,fill=ink,text=white,align=center,font=\small\bfseries,inner sep=7pt},
+  arr/.style={thick,black!35},
   lk/.style={dashed,thick,red!60!black},
   lb/.style={midway,fill=white,font=\tiny,inner sep=1pt,text=red!60!black,align=center}]
 \node[root] (c) at (0,0) {室內物件偵測\\+ 去陰影};
-\node[mm,fill=teal!20] (d) at (-5,1.9) {\textbf{資料}\\SUN RGB-D、12 類\\train / val / test\\柔和/強烈陰影分組};
-\node[mm,fill=orange!25] (n) at (0,2.5) {\textbf{去陰影 CNN}\\NIID-Net\\texture $\hat R$ + shading $\hat S$\\分解 loss};
-\node[mm,fill=purple!20] (y) at (5,1.9) {\textbf{偵測器}\\YOLOv8n、CIoU + DFL + BCE\\輸入:RGB / $\hat R$ / 融合};
-\node[mm,fill=green!20] (v) at (5,-1.9) {\textbf{評估}\\mAP、P、R、各類別 AP\\失敗案例};
-\node[mm,fill=gray!20] (r) at (0,-2.5) {\textbf{重現}\\去年 E1 / E3\\test mAP@.5:.95:0.482 vs.\ 0.431};
-\node[mm,fill=red!15] (x) at (-5,-1.9) {\textbf{實驗}\\E1 / E2 / E3、融合\\ablation \#1 / \#2 / \#3};
+\node[mm,fill=accent!7] (d) at (-5,1.9) {\textbf{資料}\\SUN RGB-D、12 類\\train / val / test\\柔和/強烈陰影分組};
+\node[mm,fill=accent!7] (n) at (0,2.5) {\textbf{去陰影 CNN}\\NIID-Net\\texture $\hat R$ + shading $\hat S$\\分解 loss};
+\node[mm,fill=accent!7] (y) at (5,1.9) {\textbf{偵測器}\\YOLOv8n、CIoU + DFL + BCE\\輸入:RGB / $\hat R$ / 融合};
+\node[mm,fill=accent!7] (v) at (5,-1.9) {\textbf{評估}\\mAP、P、R、各類別 AP\\失敗案例};
+\node[mm,fill=accent!7] (r) at (0,-2.5) {\textbf{重現}\\去年 E1 / E3\\test mAP@.5:.95:0.482 vs.\ 0.431};
+\node[mm,fill=accent!7] (x) at (-5,-1.9) {\textbf{實驗}\\E1 / E2 / E3、融合\\ablation \#1 / \#2 / \#3};
 \foreach \n in {d,n,y,v,r,x} \draw[arr] (c)--(\n);
 \draw[lk] (d)--(n) node[lb]{陰影類型\\決定分組(\#1)};
 \draw[lk] (n)--(y) node[lb]{融合 + loss(\#3)};
@@ -188,7 +235,7 @@
 %% ---------------------------------------------------------------
 \begin{frame}{4. 專題要求:五項任務(各 20\%)}
 \small
-\begin{tabular}{@{}p{3.0cm}p{6.8cm}p{4.6cm}@{}}
+\begin{tabular}{@{}p{2.6cm}p{6.1cm}p{4.4cm}@{}}
 \toprule
 \textbf{任務} & \textbf{繳交內容} & \textbf{我們的規劃}\\
 \midrule
@@ -244,7 +291,7 @@ E4 融合* & RGB+$\hat S$ & RGB+$\hat S$\\
 %% ---------------------------------------------------------------
 \begin{frame}{4. Ablation 規劃(老師白板)}
 \small
-\begin{tabular}{@{}p{0.9cm}p{2.8cm}p{6.0cm}p{4.4cm}@{}}
+\begin{tabular}{@{}p{0.8cm}p{2.5cm}p{5.5cm}p{4.0cm}@{}}
 \toprule
  & \textbf{變因} & \textbf{設定} & \textbf{比較}\\
 \midrule
@@ -291,7 +338,7 @@ E4 融合* & RGB+$\hat S$ & RGB+$\hat S$\\
 
 \begin{frame}{5. 實作前的問題:教授設計 vs.\ 去年專題}
 \small
-\begin{tabular}{@{}p{2.6cm}p{5.4cm}p{5.8cm}@{}}
+\begin{tabular}{@{}p{2.3cm}p{5.0cm}p{5.4cm}@{}}
 \toprule
  & \textbf{教授的設計} & \textbf{去年專題}\\
 \midrule
@@ -348,7 +395,7 @@ Test & E3 $\hat R\to\hat R$ & 0.663 & 0.545 & 0.431\\
 
 \begin{frame}{6. 重現:進度與後續步驟}
 \small
-\begin{tabular}{@{}p{6.2cm}p{2.4cm}p{5.0cm}@{}}
+\begin{tabular}{@{}p{5.7cm}p{2.2cm}p{4.8cm}@{}}
 \toprule
 \textbf{步驟} & \textbf{狀態} & \textbf{備註}\\
 \midrule
