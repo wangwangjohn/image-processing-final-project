@@ -65,7 +65,7 @@
 
 \title[室內物件偵測與去陰影]{Improving Indoor Object Detection by Decomposing Soft Shading}
 \subtitle{期末專題口頭報告 Part I:規劃}
-\author[Group 1]{Group 1 \\ 711583114 王端佑 \\ 711583121 吳思賢 \\ (請補上組員)}
+\author[Group 1]{Group 1 \\ 711583114 王端佑 \\ 711583121 吳思賢 \\ 711583105 葉易峻 \\ (請補上組員)}
 \institute[NTPU]{國立臺北大學}
 \date{2026 年 12 月 15 日}
 
@@ -86,6 +86,7 @@
 \begin{enumerate}
 \setlength\itemsep{4pt}
 \item 簡介:研究動機與目標
+\item 理論基礎:本質影像分解與去陰影 CNN
 \item 專題心智圖
 \item 專題要求(五項任務)與我們的規劃
 \item 實作前的問題:教授設計 vs.\ 去年專題
@@ -112,7 +113,7 @@
 \begin{block}{研究問題}
 \textbf{RQ1} 去陰影能否提升室內偵測?\\[3pt]
 \textbf{RQ2} 何時、為何會變差(資訊遺失、分布偏移)?\\[3pt]
-\textbf{RQ3} 陰影 $\mathbf S$ 該如何表示並與 RGB 融合?
+\textbf{RQ3} 反射率 $\mathbf R$ 與陰影 $\mathbf S$ 各自提供哪些辨識線索?如何有效結合?
 \end{block}
 \end{columns}
 \end{frame}
@@ -126,7 +127,59 @@
 \end{frame}
 
 %% ---------------------------------------------------------------
-\begin{frame}{2.心智圖}
+\begin{frame}{2. 理論:本質影像分解}
+\begin{columns}[T]
+\column{0.5\textwidth}
+\textbf{影像形成模型}
+\[
+\mathbf I(\mathbf x)=\mathbf R(\mathbf x)\odot\mathbf S(\mathbf x)
+\;\Longleftrightarrow\;
+\log\mathbf I=\log\mathbf R+\log\mathbf S
+\]
+\begin{itemize}
+\item $\mathbf R$:反射率(物體本身性質)
+\item $\mathbf S$:陰影(照明),空間上\alert{平滑}
+\item 反射率變化產生\alert{銳利}邊緣(Retinex 假設)
+\end{itemize}
+\textbf{不適定:}許多 $(\mathbf R,\mathbf S)$ 組合都能得到同一張 $\mathbf I$,因此需要先驗或學習。
+\column{0.48\textwidth}
+\textbf{傳統先驗式目標函數}
+\[
+\begin{aligned}
+\min_{\mathbf R,\mathbf S}\ &\|\log\mathbf I-\log\mathbf R-\log\mathbf S\|_1\\
+&+\lambda_R\|\nabla\log\mathbf R\|_1+\lambda_S\|\nabla\log\mathbf S\|_2^2
+\end{aligned}
+\]
+\begin{itemize}
+\item 資料保真項 + 稀疏的反射率梯度 + 平滑的陰影。
+\end{itemize}
+\begin{alertblock}{重點}
+我們要的是\emph{對偵測有用}的分解,不是完美的分解。
+\end{alertblock}
+\end{columns}
+\end{frame}
+
+\begin{frame}{2. 理論:以學習為基礎的去陰影(CNN)}
+\begin{itemize}
+\item 深度本質分解以學到的先驗取代人工設計的先驗(Narihira 等人、CGIntrinsics、Intrinsic Images in the Wild)。
+\item \textbf{NIID-Net}(Luo 等人):針對室內場景,利用\alert{表面法向量知識}區分紋理邊緣與陰影邊緣。
+\item 去年使用\emph{預訓練、僅推論}的 NIID-Net,只保留反射率輸出 $\hat{\mathbf R}$。
+\end{itemize}
+\vspace{4pt}
+\centering
+\begin{tikzpicture}
+\node[box] (i) {RGB $I$};
+\node[box,right=10mm of i] (n) {預訓練 CNN\\(NIID-Net)};
+\node[box,above right=2mm and 12mm of n] (r) {反射率 $\hat{\mathbf R}$};
+\node[box,right=12mm of n] (s) {陰影 $\hat{\mathbf S}$};
+\node[box,below right=2mm and 12mm of n] (nn) {法向量};
+\draw[arr] (i)--(n); \draw[arr] (n)--(r); \draw[arr] (n)--(s); \draw[arr] (n)--(nn);
+\node[right=2mm of r,font=\scriptsize,gray] {Way 1};
+\node[right=2mm of s,font=\scriptsize,gray] {Way 2};
+\end{tikzpicture}
+\end{frame}
+
+\begin{frame}{3.心智圖}
 \centering
 \begin{tikzpicture}[
   mm/.style={draw=accent!70,rounded corners=2pt,fill=white,align=center,font=\scriptsize,inner sep=4pt,text width=3.5cm},
@@ -140,7 +193,7 @@
 \node[mm,fill=accent!7] (y) at (5,1.9) {\textbf{偵測器}\\YOLOv8n、CIoU + DFL + BCE\\輸入:RGB / $\hat R$ / 融合};
 \node[mm,fill=accent!7] (v) at (5,-1.9) {\textbf{評估}\\mAP、P、R、各類別 AP\\失敗案例};
 \node[mm,fill=accent!7] (r) at (0,-2.5) {\textbf{重現}\\去年 E1 / E3\\test mAP@.5:.95:0.482 vs.\ 0.431};
-\node[mm,fill=accent!7] (x) at (-5,-1.9) {\textbf{實驗}\\E1 / E2 / E3、融合\\ablation \#1 / \#2 / \#3};
+\node[mm,fill=accent!7] (x) at (-5,-1.9) {\textbf{實驗}\\E1 / E2 / E3、僅陰影、融合\\ablation \#1 / \#2 / \#3};
 \foreach \n in {d,n,y,v,r,x} \draw[arr] (c)--(\n);
 \draw[lk] (d)--(n) node[lb]{陰影類型\\決定分組(\#1)};
 \draw[lk] (n)--(y) node[lb]{融合 + loss(\#3)};
@@ -152,7 +205,7 @@
 \end{frame}
 
 %% ---------------------------------------------------------------
-\begin{frame}{3. 專題要求:五項任務(各 20\%)}
+\begin{frame}{4. 專題要求:五項任務(各 20\%)}
 \small
 \begin{tabular}{@{}p{2.6cm}p{6.1cm}p{4.4cm}@{}}
 \toprule
@@ -167,10 +220,10 @@
 \end{tabular}
 \end{frame}
 
-\begin{frame}{3. 資料集規劃與實驗設計}
+\begin{frame}{4. 資料集規劃與實驗設計}
 \begin{columns}[T]
 \column{0.5\textwidth}
-\textbf{SUN RGB-D(Kaggle 2D 版本)}
+\textbf{去年資料集:SUN RGB-D(Kaggle 2D)}
 \begin{itemize}
 \item 10,335 張影像、80,220 個框、1,068 種類別名稱(長尾分布)
 \item 取最常見 12 類(52,750 個框,占 65.8\%)
@@ -196,27 +249,49 @@ E1 基準 & RGB & RGB\\
 E2 測試時去陰影 & RGB & $\hat R$\\
 E3 配對去陰影 & $\hat R$ & $\hat R$\\
 E4 融合* & RGB+$\hat S$ & RGB+$\hat S$\\
+僅陰影* & $\hat S$ & $\hat S$\\
 \bottomrule
 \end{tabular}
 \end{center}
-\scriptsize *教授的 Way 2,去年未完成。
+\scriptsize E1/E3 為去年已完成,E2 未完成。*為本組待確認的延伸實驗(E4 為教授的 Way 2)。
 \end{columns}
 \vspace{4pt}
 \begin{alertblock}{待釐清}
-作業要求訓練資料 $\ge$ 10,000 筆,但整個資料集只有 10,335 張影像。
+訓練資料需 $\ge$ 10,000 筆,但全資料集僅 10,335 張(去年有效 7,446 張),計算方式待確認。
 \end{alertblock}
 \end{frame}
 
 %% ---------------------------------------------------------------
-\begin{frame}{3. Ablation 規劃(老師白板)}
+\begin{frame}{4. 資料範例與前處理流程}
+\begin{columns}[T]
+\column{0.52\textwidth}
+\centering
+\includegraphics[width=\linewidth]{figures/samples.jpg}\\[2pt]
+\scriptsize 本組轉換後的測試集影像(隨機 6 張)與 YOLO 標註框
+\column{0.46\textwidth}
+\centering
+\includegraphics[width=\linewidth]{figures/pipeline.png}\\[2pt]
+\scriptsize 圖片來源:去年專題報告(Figure 3)
+\end{columns}
+\end{frame}
+
+%% ---------------------------------------------------------------
+\begin{frame}{4. 老師的白板}
+\centering
+\includegraphics[height=0.66\textheight]{figures/board1.jpg}\hspace{6pt}\includegraphics[height=0.66\textheight]{figures/board2.jpg}\\[2pt]
+\scriptsize 課堂上老師對 ablation \#1--\#3 的手寫說明
+\end{frame}
+
+%% ---------------------------------------------------------------
+\begin{frame}{4. Ablation 規劃(老師白板)}
 \small
 \begin{tabular}{@{}p{0.8cm}p{2.5cm}p{5.5cm}p{4.0cm}@{}}
 \toprule
  & \textbf{變因} & \textbf{設定} & \textbf{比較}\\
 \midrule
 \#1 & 資料分組 & 柔和陰影 soft shading(漸進)與強烈的物體影 hard shading / shadow:混合訓練 vs.\ 分開訓練與檢驗 & 混合(「四不像」)vs.\ 各組分開的模型\\[3pt]
-\#2 & 新資料 & 強陰影、稀疏物體 & 陰影越強,去陰影的幫助是否越大?\\[3pt]
-\#3 & 模型架構 & CNN 分出 texture(去陰影)與 shading 兩支,融合後送進偵測器,並加上額外 loss & 只有偵測器 vs.\ CNN + loss\\
+\#2 & 新資料 & 強陰影、稀疏物體;另觀察強紋理與弱紋理 & 陰影越強,去陰影的幫助是否越大?\\[3pt]
+\#3 & 模型架構 & CNN 分出 texture(去陰影)與 shading 兩支,可各別檢驗,也可融合後送進偵測器,並加上額外 loss & 只有偵測器 vs.\ CNN + loss\\
 \bottomrule
 \end{tabular}
 \vspace{6pt}
@@ -224,9 +299,13 @@ E4 融合* & RGB+$\hat S$ & RGB+$\hat S$\\
 \textbf{另外提到:}強紋理 vs.\ 弱紋理。紋理弱時,偵測器分不出亮度變化是來自紋理還是陰影。
 
 \textbf{主實驗}仍是基準 E1/E3(與 E2),所以 \#1--\#3 就是\alert{ablation study}(\texttt{ablation\_study.py})。
+
+\begin{block}{規劃說明}
+\small 以上為依教授課堂板書整理的研究方向;分組定義、融合方式與 loss 設計仍需確認。先建立 E1/E3 基準,再逐項控制變因。
+\end{block}
 \end{frame}
 
-\begin{frame}{3. Ablation \#3:加上 loss 訓練的去陰影 CNN}
+\begin{frame}{4. Ablation \#3:加上 loss 訓練的去陰影 CNN}
 \centering
 
 \begin{tikzpicture}
@@ -242,20 +321,24 @@ E4 融合* & RGB+$\hat S$ & RGB+$\hat S$\\
 \draw[arr] (d.east) to[out=0,in=100] (p.north);
 \draw[arr] (s.east) to[out=0,in=-100] (p.south);
 \draw[arr] (p)--(o); \draw[arr] (o)--(r);
+\draw[arr,dashed] (d.east) to[out=0,in=110] (o.north);
+\draw[arr,dashed] (s.east) to[out=0,in=-110] (o.south);
 \node[font=\scriptsize,red!70!black] at (-1.6,2.45) {$+\mathcal L_{dec}$ (?)};
 \node[font=\scriptsize,red!70!black] at (-1.6,-2.45) {$+\mathcal L_{dec}$ (?)};
-\node[font=\scriptsize,red!70!black] at (3.5,1.1) {$+\mathcal L_{det}$};
+\node[font=\scriptsize,red!70!black] at (4.8,0.9) {$+\mathcal L_{det}$};
 \node[font=\scriptsize,gray] at (-1.6,0) {CNN};
 \end{tikzpicture}
+\par\scriptsize 實線:融合;虛線:本組擬比較的各別輸入路徑(非同時執行)。
 
-\vspace{4pt}
+\vspace{2pt}
 \begin{itemize}
+\item 先比較只用反射率(texture)、只用陰影與融合三種輸入的偵測結果。
 \item 本質分解 $=$ 去陰影 $+$ 最佳化:CNN 要訓練,而不是只做推論。
 \item 待確認:各個 $+\mathcal L$ 加在哪裡(分解、偵測器,或兩者)。
 \end{itemize}
 \end{frame}
 
-\begin{frame}{4. 實作前的問題:教授設計 vs.\ 去年專題}
+\begin{frame}{5. 實作前的問題:教授設計 vs.\ 去年專題}
 \small
 \begin{tabular}{@{}p{2.3cm}p{5.0cm}p{5.4cm}@{}}
 \toprule
@@ -271,11 +354,11 @@ Ablation & 針對\emph{我們的模型}:資料分組與帶 loss 的 CNN 分支(\
 \end{tabular}
 \end{frame}
 
-\begin{frame}{4. 我們的問題}
+\begin{frame}{5. 我們的問題}
 \begin{enumerate}
 \setlength\itemsep{5pt}
 \item \textbf{資料量:}「10,000 筆」是指影像還是標註框?SUN RGB-D 只有 10,335 張,可以用框數計算,或再加入第二個資料集嗎?
-\item \textbf{Way 2:}一定要實作融合(RGB + 陰影圖 $\hat S$)嗎?還是重現 Way 1 就足夠?
+\item \textbf{各別檢驗與融合:}是否應分別訓練只用反射率、只用陰影的偵測器,再比較融合(RGB + $\hat S$)?Way 2 一定要實作嗎?
 \item \textbf{預訓練去陰影模型:}\texttt{model.py} 可以只用僅推論的 NIID-Net 嗎?還是必須自己實作或微調 CNN?
 \item \textbf{Ablation:}\#1(柔和/強烈陰影混合 vs.\ 分開)、\#2(強陰影、稀疏物體)、\#3(CNN + loss)是否足夠?柔和 vs.\ 強烈陰影、強 vs.\ 弱紋理要怎麼定義?稀疏物體的資料從哪裡來?
 \item \textbf{預訓練不匹配:}YOLO 權重是以 RGB 預訓練,$\hat R$ 輸入可能失去遷移優勢。為了公平比較,是否也要從頭訓練?
@@ -284,7 +367,7 @@ Ablation & 針對\emph{我們的模型}:資料分組與帶 loss 的 CNN 分支(\
 \end{frame}
 
 %% ---------------------------------------------------------------
-\begin{frame}{5. 重現:去年的結果(目標)}
+\begin{frame}{6. 重現:去年的結果(目標)}
 \small
 \begin{columns}[T]
 \column{0.55\textwidth}
@@ -310,9 +393,20 @@ Test & E3 $\hat R\to\hat R$ & 0.663 & 0.545 & 0.431\\
 \item 少數案例中 $\hat R$ 能去除誤報。
 \end{itemize}
 \end{columns}
+\vspace{4pt}\centering\scriptsize 資料來源:去年報告 Table 4。此處為去年數據,並非本組重現結果。
 \end{frame}
 
-\begin{frame}{5. 重現:進度與後續步驟}
+\begin{frame}{6. 重現:去年結果圖(目標)}
+\centering
+\includegraphics[height=0.40\textheight]{figures/pr_e3.png}\\[1pt]
+\scriptsize PR 曲線(去年 test, E3;Figure 5)\\[8pt]
+\includegraphics[width=0.92\linewidth]{figures/qual_e3.png}\\[1pt]
+\scriptsize E3 偵測較好的案例:E1 預測 / 標註 / E3 預測(Figure 7)\\[6pt]
+皆為去年報告的圖,並非本組重現結果;本組 E1/E3 跑完後會換成自己的圖。
+\end{frame}
+
+%% ---------------------------------------------------------------
+\begin{frame}{6. 重現:進度與後續步驟}
 \small
 \begin{tabular}{@{}p{5.7cm}p{2.2cm}p{4.8cm}@{}}
 \toprule
@@ -320,10 +414,10 @@ Test & E3 $\hat R\to\hat R$ & 0.663 & 0.545 & 0.431\\
 \midrule
 閱讀去年報告與程式碼(\texttt{model/train/eval/ablation}) & 完成 & 程式碼為 YOLOv8 包裝\\
 下載 SUN RGB-D 並轉成 YOLO 格式 & 待更新 & 12 類、seed 42\\
-用 NIID-Net 產生 $\hat R$ & 待更新 & 檔名與標註保持一致\\
+用 NIID-Net 產生 $\hat R$(另保留 $\hat S$) & 待更新 & 檔名、尺寸與標註保持對應\\
 訓練 E1 與 E3(YOLOv8n) & 待更新 & 超參數相同\\
 評估並與去年數字比較 & 待更新 & 檢查差距是否在小範圍內\\
-延伸:E2 與融合 RGB+$\hat S$ & 規劃中 & 教授的 Way 2\\
+延伸:E2、僅陰影與融合 RGB+$\hat S$ & 規劃中 & 各別檢驗與互補性分析\\
 Ablation \#1--\#3(分組、新資料、CNN + loss) & 規劃中 & 老師白板\\
 \bottomrule
 \end{tabular}
@@ -336,7 +430,8 @@ Ablation \#1--\#3(分組、新資料、CNN + loss) & 規劃中 & 老師白板\\
 \begin{itemize}
 \item \textbf{目標:}分解柔和陰影是否能幫助室內物件偵測?
 \item \textbf{去年結果:}以去陰影完全取代輸入,mAP 下降 0.05。
-\item \textbf{我們的計畫:}先重現 E1/E3,再延伸 E2、融合(Way 2)與 ablation \#1--\#3。
+\item \textbf{理論:}$\mathbf I=\mathbf R\odot\mathbf S$,以學習式(NIID-Net)分解。
+\item \textbf{我們的計畫:}先重現 E1/E3,再探討反射率與陰影各自的辨識能力、融合(Way 2)與 ablation \#1--\#3(含額外 loss 的作用)。
 \end{itemize}
 \vspace{8pt}
 \centering\Large 謝謝聆聽,歡迎提問
