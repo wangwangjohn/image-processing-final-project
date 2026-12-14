@@ -1,4 +1,4 @@
-# ablation_sweep_yolov8.py
+# ablation_study.py
 # Option A: evaluation-threshold ablation (NMS IoU sweep + optional conf sweep)
 # Works with Ultralytics YOLOv8 Python API.
 
@@ -16,21 +16,22 @@ from ultralytics import YOLO
 
 
 # -----------------------
-# EDIT THESE PATHS
+# PATHS (defaults are relative to the project; override with command-line arguments)
 # -----------------------
-RGB_WEIGHTS  = r"C:\Users\hjdy\DIP_final\weights\yolov8n_rgb\best.pt"          # E1 model weights (trained on RGB)
-RHAT_WEIGHTS = r"C:\Users\hjdy\DIP_final\weights\yolov8n_de_shade\best.pt"         # E3 model weights (trained on R_hat)
+HERE = Path(__file__).resolve().parent
+RGB_WEIGHTS  = str(HERE / "runs" / "yolov8n_rgb" / "weights" / "best.pt")     # E1 model weights (trained on RGB)
+RHAT_WEIGHTS = str(HERE / "runs" / "yolov8n_rhat" / "weights" / "best.pt")    # E3 model weights (trained on R_hat)
 
-RGB_DATA_YAML  = r"D:\DIP_final_dataset\sun2d_yolo_noempty/data.yaml"
-RHAT_DATA_YAML = r"D:\DIP_final_dataset\sun2d_yolo_noempty_Rhat/data.yaml"  # your RHAT_ROOT/data.yaml
+RGB_DATA_YAML  = str(HERE.parent / "dataset" / "sun2d_yolo_noempty" / "data.yaml")
+RHAT_DATA_YAML = str(HERE.parent / "dataset" / "sun2d_yolo_noempty_Rhat" / "data.yaml")
 
 # Output folder for CSV logs
-OUT_DIR = Path("runs/ablation_eval")
+OUT_DIR = HERE / "runs" / "ablation_eval"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
 # Eval settings
 IMG_SIZE = 640
-DEVICE = 0          # GPU id, or "cpu"
+DEVICE = "cpu"      # GPU id (e.g. 0) or "cpu"; override with --device
 WORKERS = 0
 
 # Ablation grids (keep small if deadline is close)
@@ -199,5 +200,23 @@ def main(do_conf_sweep: bool = True):
     )
 
 
+def _parse_args():
+    import argparse
+    p = argparse.ArgumentParser(description="Evaluation-threshold ablation (NMS IoU / confidence sweeps).")
+    p.add_argument("--rgb_weights", default=RGB_WEIGHTS)
+    p.add_argument("--rhat_weights", default=RHAT_WEIGHTS)
+    p.add_argument("--rgb_data", default=RGB_DATA_YAML)
+    p.add_argument("--rhat_data", default=RHAT_DATA_YAML)
+    p.add_argument("--device", default=str(DEVICE), help="e.g. 0 or cpu")
+    p.add_argument("--splits", nargs="+", default=SPLITS, choices=["val", "test"])
+    p.add_argument("--no_conf_sweep", action="store_true")
+    return p.parse_args()
+
+
 if __name__ == "__main__":
-    main(do_conf_sweep=True)
+    a = _parse_args()
+    RGB_WEIGHTS, RHAT_WEIGHTS = a.rgb_weights, a.rhat_weights
+    RGB_DATA_YAML, RHAT_DATA_YAML = a.rgb_data, a.rhat_data
+    DEVICE = int(a.device) if a.device.isdigit() else a.device
+    SPLITS = a.splits
+    main(do_conf_sweep=not a.no_conf_sweep)

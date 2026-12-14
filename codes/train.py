@@ -2,9 +2,9 @@
 train.py - Train YOLOv8 for this project (E1 RGB or E3 Rhat).
 
 Assignment requirements addressed:
-- Load data and train the model. fileciteturn3file2L16-L18
-- Visualize and report training loss and validation loss. fileciteturn3file2L16-L19
-- Report training hyper-parameters. fileciteturn3file2L18-L19
+- Load data and train the model.
+- Visualize and report training loss and validation loss.
+- Report training hyper-parameters.
 
 Typical usage:
   python train.py --model yolov8n.pt --data path/to/data.yaml --name yolov8n_rgb
@@ -111,7 +111,9 @@ def build_argparser() -> argparse.ArgumentParser:
     p.add_argument("--lr0", type=float, default=1e-3)
     p.add_argument("--patience", type=int, default=20)
     p.add_argument("--workers", type=int, default=8)
-    p.add_argument("--pretrained", action="store_true", default=True)
+    p.add_argument("--pretrained", action=argparse.BooleanOptionalAction, default=True,
+                   help="use pretrained weights (use --no-pretrained to train from scratch)")
+    p.add_argument("--fraction", type=float, default=1.0, help="fraction of the training set to use (for quick tests)")
     p.add_argument("--project", type=str, default="runs")
     p.add_argument("--name", type=str, default="yolov8n_experiment")
     p.add_argument("--seed", type=int, default=42)
@@ -135,6 +137,7 @@ def main() -> None:
         "workers": args.workers,
         "pretrained": bool(args.pretrained),
         "seed": args.seed,
+        "fraction": args.fraction,
         "project": args.project,
         "name": args.name,
     }
@@ -156,6 +159,7 @@ def main() -> None:
         project=args.project,
         name=args.name,
         seed=args.seed,
+        fraction=args.fraction,
         verbose=True,
     )
 
