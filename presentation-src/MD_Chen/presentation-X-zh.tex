@@ -1,0 +1,495 @@
+\documentclass[aspectratio=169,10pt]{beamer}
+\usetheme{Madrid}
+\usecolortheme{default}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{fontspec}
+\usepackage{xeCJK}
+\setsansfont{Segoe UI}
+\setmainfont{Segoe UI}
+\setmonofont{Consolas}
+\setCJKmainfont{Microsoft JhengHei}
+\setCJKsansfont{Microsoft JhengHei}
+\setCJKmonofont{Microsoft JhengHei}
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric,arrows.meta,positioning,fit}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{itemize items}[circle]
+
+\title[室內物件偵測與去陰影]{Improving Indoor Object Detection by Decomposing Soft Shading}
+\subtitle{期末專題口頭報告 Part I:規劃}
+\author[Group X]{Group X \\ 711583114(請補上組員)}
+\institute[NTPU]{國立臺北大學}
+\date{2026 年 12 月 15 日}
+
+\tikzset{
+  box/.style={draw,rounded corners,align=center,fill=blue!8,minimum height=8mm,font=\small,inner sep=4pt},
+  obox/.style={box,fill=orange!15},
+  gbox/.style={box,fill=green!12},
+  arr/.style={-{Latex[length=2mm]},thick}
+}
+
+\begin{document}
+
+\begin{frame}
+\titlepage
+\end{frame}
+
+\begin{frame}{大綱}
+\begin{enumerate}
+\setlength\itemsep{4pt}
+\item 簡介:研究動機與目標
+\item 理論基礎:本質影像分解、去陰影 CNN、偵測器 loss
+\item 專題心智圖
+\item 專題要求(五項任務)與我們的規劃
+\item 實作前的問題:教授設計 vs.\ 去年專題
+\item 重現去年專題
+\end{enumerate}
+\end{frame}
+
+%% ---------------------------------------------------------------
+\begin{frame}{1. 研究動機與目標}
+\begin{columns}[T]
+\column{0.52\textwidth}
+\textbf{觀察}
+\begin{itemize}
+\item 室內場景常有柔和陰影、混合光源與遮擋造成的陰影。
+\item 陰影改變亮度與對比,但\emph{不會}改變物體本身。
+\item 偵測器可能把陰影漸層誤認為邊緣或紋理。
+\end{itemize}
+\textbf{目標}
+\begin{itemize}
+\item 驗證用 CNN \alert{分解柔和陰影}後,能否提升 CNN 偵測器(YOLO)在室內影像的表現。
+\item 以\alert{客觀指標}(mAP)評斷,而不是影像看起來好不好看。
+\end{itemize}
+\column{0.46\textwidth}
+\begin{block}{研究問題}
+\textbf{RQ1} 去陰影能否提升室內偵測?\\[3pt]
+\textbf{RQ2} 何時、為何會變差(資訊遺失、分布偏移)?\\[3pt]
+\textbf{RQ3} 陰影 $\mathbf S$ 該如何表示並與 RGB 融合?
+\end{block}
+\end{columns}
+\end{frame}
+
+\begin{frame}{1. 兩條候選流程(教授的設計)}
+\centering
+\begin{tikzpicture}[node distance=7mm]
+\node[font=\small\bfseries] at (0,2.6) {Way 1:去陰影作為前處理};
+\node[box] (a1) at (-5.2,1.6) {室內影像\\$I$};
+\node[box,right=of a1] (a2) {CNN\\去陰影};
+\node[box,right=of a2] (a3) {去陰影影像\\$I'$};
+\node[obox,right=of a3] (a4) {物件偵測器\\(YOLO)};
+\node[box,right=of a4] (a5) {框、類別};
+\draw[arr] (a1)--(a2); \draw[arr] (a2)--(a3); \draw[arr] (a3)--(a4); \draw[arr] (a4)--(a5);
+
+\node[font=\small\bfseries] at (0,0.6) {Way 2:陰影圖作為額外線索};
+\node[box] (b1) at (-5.2,-0.7) {室內影像\\$I$};
+\node[box,right=of b1] (b2) {CNN\\陰影估計};
+\node[box,right=of b2] (b3) {陰影圖\\$S$};
+\node[gbox,circle,right=of b3,inner sep=1pt] (b4) {$\oplus$};
+\node[obox,right=of b4] (b5) {物件偵測器\\(YOLO)};
+\node[box,right=of b5] (b6) {框、類別};
+\draw[arr] (b1)--(b2); \draw[arr] (b2)--(b3); \draw[arr] (b3)--(b4); \draw[arr] (b4)--(b5); \draw[arr] (b5)--(b6);
+\draw[arr] (b1.south) to[out=-60,in=-120] node[below,font=\scriptsize]{融合 / 串接} (b4.south);
+\end{tikzpicture}
+
+\vspace{14pt}
+\small $\oplus$:通道串接 $[I,S]$、相加 $I+S$,或可學習的融合模組。
+\end{frame}
+
+%% ---------------------------------------------------------------
+% =====================================================
+% 2.1 理論：本質影像分解
+% =====================================================
+
+\begin{frame}{2. 理論:本質影像分解}
+	
+	\small
+	
+	\begin{columns}[T]
+		
+		% ---------------- Left Column ----------------
+		\column{0.5\textwidth}
+		
+		\textbf{影像形成模型}
+		
+		\[
+		\mathbf I(\mathbf x)
+		=
+		\mathbf R(\mathbf x)\odot\mathbf S(\mathbf x)
+		\]
+		
+		\[
+		\log\mathbf I=\log\mathbf R+\log\mathbf S
+		\]
+		
+		\begin{itemize}
+			\item $\mathbf R$:反射率(物體本身性質)
+			\item $\mathbf S$:陰影與照明成分
+			\item Retinex 假設:照明通常較為
+			\alert{平滑},反射率變化可能產生
+			\alert{銳利}邊緣。
+		\end{itemize}
+		
+		\textbf{梯度分解}
+		
+		\[
+		\nabla\log\mathbf I
+		=
+		\nabla\log\mathbf R
+		+
+		\nabla\log\mathbf S
+		\]
+		
+		\textbf{不適定:}
+		許多 $(\mathbf R,\mathbf S)$ 組合都能得到
+		同一張 $\mathbf I$,因此需要先驗或學習。
+		
+		% ---------------- Right Column ----------------
+		\column{0.48\textwidth}
+		
+		\textbf{傳統先驗式目標函數(示意)}
+		
+		\[
+		\begin{aligned}
+			\min_{\mathbf R,\mathbf S}\quad
+			&\|\log\mathbf I-\log\mathbf R
+			-\log\mathbf S\|_1\\
+			&+\lambda_R\|\nabla\log\mathbf R\|_1\\
+			&+\lambda_S\|\nabla\log\mathbf S\|_2^2
+		\end{aligned}
+		\]
+		
+		\begin{itemize}
+			\item 資料保真、反射率梯度稀疏性
+			與照明平滑性。
+		\end{itemize}
+		
+		\textbf{Tappen et al. (2005)}
+		
+		\begin{itemize}
+			\item 利用色彩及灰階圖樣判斷梯度來源。
+			\item 透過廣義信念傳播(GBP),
+			改善不明確區域的分類。
+		\end{itemize}
+		
+		\begin{alertblock}{重點}
+			我們要的是\emph{對偵測有用}的分解,
+			不是完美的分解。
+		\end{alertblock}
+		
+	\end{columns}
+	
+	\vfill
+	
+	{\tiny
+		Reference: Tappen et al.,
+		Recovering Intrinsic Images from a Single Image,
+		IEEE TPAMI, 2005.
+	}
+	
+\end{frame}
+
+\begin{frame}{2. 理論:以學習為基礎的去陰影(CNN)}
+	
+	\small
+	
+	\textbf{Baslamisli et al. (2018):
+		結合物理反射模型、Retinex 與 CNN}
+	
+	\begin{itemize}
+		
+		\item \textbf{IntrinsicNet}:
+		利用物理反射模型及
+		\alert{影像形成損失(Image Formation Loss)},
+		約束反射率與照明成分的分解,
+		改善色彩還原品質。
+		
+		\item \textbf{RetiNet}:
+		結合 Retinex 理論,
+		透過 CNN 進行
+		\alert{梯度分解與梯度重整合},
+		改善影像邊緣的清晰度。
+		
+	\end{itemize}
+	
+	% CNN-based intrinsic image decomposition
+	
+	\[
+	(\hat{\mathbf R},\hat{\mathbf S})
+	=
+	f_{\theta}(\mathbf I),
+	\qquad
+	\hat{\mathbf I}
+	=
+	\hat{\mathbf R}\odot\hat{\mathbf S}
+	\]
+	
+	% Image Formation Loss
+	
+	\[
+	\mathcal L_{\mathrm{IMF}}
+	=
+	\frac{1}{N}
+	\left\|
+	\mathbf I-
+	\hat{\mathbf R}\odot\hat{\mathbf S}
+	\right\|_F^2
+	\]
+	
+	\vspace{2pt}
+	
+	\centering
+	
+	% =====================================================
+	% CNN-based Intrinsic Image Decomposition
+	% =====================================================
+	
+	\begin{tikzpicture}[node distance=8mm]
+		
+		% Input image
+		
+		\node[box] (i)
+		{RGB $I$};
+		
+		% Two independent CNN models
+		
+		\node[box,above right=2mm and 12mm of i] (in)
+		{\textbf{IntrinsicNet}\\
+			物理模型約束};
+		
+		\node[box,below right=2mm and 12mm of i] (rn)
+		{\textbf{RetiNet}\\
+			梯度分解與重整合};
+		
+		% Intrinsic image outputs
+		
+		\node[box,right=20mm of in] (r)
+		{反射率 $\hat{\mathbf R}$};
+		
+		\node[box,right=20mm of rn] (s)
+		{照明成分 $\hat{\mathbf S}$};
+		
+		% Input connections
+		
+		\draw[arr] (i)--(in);
+		\draw[arr] (i)--(rn);
+		
+		% IntrinsicNet outputs
+		
+		\draw[arr] (in)--(r);
+		\draw[arr] (in)--(s);
+		
+		% RetiNet outputs
+		
+		\draw[arr] (rn)--(r);
+		\draw[arr] (rn)--(s);
+		
+	\end{tikzpicture}
+	
+	\vspace{2pt}
+	
+	{\scriptsize
+		兩種獨立的 CNN 本質影像分解方法
+	}
+	
+	\vfill
+	
+	{\tiny
+		Reference: Baslamisli et al.,
+		CNN based Learning using Reflection and Retinex
+		Models for Intrinsic Image Decomposition,
+		IEEE/CVF CVPR, 2018.
+	}
+	
+\end{frame}
+
+\begin{frame}{2. 理論:偵測器(YOLOv8)的 Loss 與評估指標}
+\begin{columns}[T]
+\column{0.52\textwidth}
+\textbf{訓練 loss}(anchor-free、解耦式 head)
+\[
+\mathcal L=\lambda_{box}\,\mathcal L_{CIoU}+\lambda_{dfl}\,\mathcal L_{DFL}+\lambda_{cls}\,\mathcal L_{BCE}
+\]
+\begin{itemize}
+\item $\mathcal L_{CIoU}=1-\mathrm{IoU}+\dfrac{\rho^2(b,b^{gt})}{c^2}+\alpha v$
+\item $\mathcal L_{DFL}$:對框邊界分布的 distribution focal loss
+\item $\mathcal L_{BCE}$:各類別的二元交叉熵
+\end{itemize}
+\column{0.46\textwidth}
+\textbf{評估}
+\begin{itemize}
+\item Precision $=\frac{TP}{TP+FP}$,Recall $=\frac{TP}{TP+FN}$
+\item 各類別 $AP=\int_0^1 p(r)\,dr$
+\item 對所有類別平均得 mAP@0.5、mAP@0.5:0.95
+\item NMS IoU 與信心度門檻會影響 P/R
+\end{itemize}
+\end{columns}
+\vspace{4pt}
+\begin{block}{比較原則}
+同一個偵測器、同樣的超參數、同樣的切分與標註,只改變\alert{輸入表示}。
+\end{block}
+\end{frame}
+
+%% ---------------------------------------------------------------
+\begin{frame}{3. 專題心智圖}
+\centering
+\begin{tikzpicture}[
+  mm/.style={draw,rounded corners,align=center,font=\scriptsize,inner sep=4pt,text width=2.9cm},
+  root/.style={draw,rounded corners,fill=blue!70!black,text=white,align=center,font=\small\bfseries,inner sep=7pt},
+  arr/.style={thick,gray}]
+\node[root] (c) at (0,0) {室內物件偵測\\+ 去陰影};
+\node[mm,fill=teal!20] (d) at (-5,1.5) {\textbf{資料}\\SUN RGB-D、12 類\\train / val / test};
+\node[mm,fill=orange!25] (n) at (0,2.1) {\textbf{去陰影 CNN}\\NIID-Net\\$\hat R$(Way 1)、$\hat S$(Way 2)};
+\node[mm,fill=purple!20] (y) at (5,1.5) {\textbf{偵測器}\\YOLOv8n\\CIoU + DFL + BCE loss};
+\node[mm,fill=red!15] (x) at (-3,-2) {\textbf{實驗}\\E1 / E2 / E3、融合\\ablation};
+\node[mm,fill=green!20] (v) at (3,-2) {\textbf{評估}\\mAP、P、R、各類別\\失敗案例};
+\foreach \n in {d,n,y,x,v} \draw[arr] (c)--(\n);
+\end{tikzpicture}
+\end{frame}
+
+%% ---------------------------------------------------------------
+\begin{frame}{4. 專題要求:五項任務(各 20\%)}
+\small
+\begin{tabular}{@{}p{3.0cm}p{6.8cm}p{4.6cm}@{}}
+\toprule
+\textbf{任務} & \textbf{繳交內容} & \textbf{我們的規劃}\\
+\midrule
+建立實驗資料 & 公開資料集;train / val / test 資訊;訓練資料 $\ge$ 10,000 筆;代表性影像與主觀觀察;資料分布的量化分析 & SUN RGB-D 2D 框,取最常見 12 類,80/10/10 切分,類別直方圖、JS divergence \\[3pt]
+模型實作 & 架構圖(高層概述與詳細 forward 流程);含驗證的 \texttt{model.py};含 loss 曲線與超參數的 \texttt{train.py} & YOLOv8 包裝 + 去陰影前端;Adam、100 epochs、640 px \\[3pt]
+實驗分析 & 指標與 ablation 說明;\texttt{eval.py}(val + test);\texttt{ablation\_study.py} & mAP/P/R、各類別 AP、輸入表示的 ablation \\[3pt]
+口頭報告 & Part I 規劃(今天)、Part II 進度 & --- \\
+期末報告 & 完整書面報告 & --- \\
+\bottomrule
+\end{tabular}
+\end{frame}
+
+\begin{frame}{4. 資料集規劃與實驗設計}
+\begin{columns}[T]
+\column{0.5\textwidth}
+\textbf{SUN RGB-D(Kaggle 2D 版本)}
+\begin{itemize}
+\item 10,335 張影像、80,220 個框、1,068 種類別名稱(長尾分布)
+\item 取最常見 12 類(52,750 個框,占 65.8\%)
+\item 隨機切分 80/10/10,seed 42
+\end{itemize}
+\small
+\begin{tabular}{lrrr}
+\toprule
+ & Train & Val & Test\\
+\midrule
+影像(原始) & 8,268 & 1,033 & 1,034\\
+影像(非空標註) & 7,446 & 918 & 923\\
+\bottomrule
+\end{tabular}
+\column{0.48\textwidth}
+\textbf{對照實驗}
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+ & 訓練 & 測試\\
+\midrule
+E1 基準 & RGB & RGB\\
+E2 測試時去陰影 & RGB & $\hat R$\\
+E3 配對去陰影 & $\hat R$ & $\hat R$\\
+E4 融合* & RGB+$\hat S$ & RGB+$\hat S$\\
+\bottomrule
+\end{tabular}
+\end{center}
+\scriptsize *教授的 Way 2,去年未完成。
+\end{columns}
+\vspace{4pt}
+\begin{alertblock}{待釐清}
+作業要求訓練資料 $\ge$ 10,000 筆,但整個資料集只有 10,335 張影像。
+\end{alertblock}
+\end{frame}
+
+%% ---------------------------------------------------------------
+\begin{frame}{5. 實作前的問題:教授設計 vs.\ 去年專題}
+\small
+\begin{tabular}{@{}p{2.6cm}p{5.4cm}p{5.8cm}@{}}
+\toprule
+ & \textbf{教授的設計} & \textbf{去年專題}\\
+\midrule
+流程 & Way 1(前處理)與 Way 2(陰影作為額外線索) & 只做 Way 1($\hat R\!\to\!$YOLO),融合列為未來工作\\[3pt]
+去陰影 CNN & CNN 是方法的一部分 & 直接使用現成 NIID-Net,僅推論、只取反射率輸出\\[3pt]
+實驗 & 與原始影像的基準比較 & 只做 E1 與 E3,略過 E2\\[3pt]
+Ablation & 針對\emph{我們的模型}做 ablation & 只掃評估階段的 NMS-IoU 與信心度門檻\\[3pt]
+資料 & 訓練資料 $\ge$ 10,000 筆 & 7,446 張訓練影像(12 類共 52,750 個框)\\[3pt]
+\texttt{model.py} & 實作詳細流程 & 只是 Ultralytics \texttt{predict} 的薄包裝\\
+\bottomrule
+\end{tabular}
+\end{frame}
+
+\begin{frame}{5. 我們的問題}
+\begin{enumerate}
+\setlength\itemsep{5pt}
+\item \textbf{資料量:}「10,000 筆」是指影像還是標註框?SUN RGB-D 只有 10,335 張,可以用框數計算,或再加入第二個資料集嗎?
+\item \textbf{Way 2:}一定要實作融合(RGB + 陰影圖 $\hat S$)嗎?還是重現 Way 1 就足夠?
+\item \textbf{預訓練去陰影模型:}\texttt{model.py} 可以只用僅推論的 NIID-Net 嗎?還是必須自己實作或微調 CNN?
+\item \textbf{Ablation:}以輸入表示(RGB、$\hat R$、RGB+$\hat S$)與凍結/預訓練設定做 ablation,是否可取代 NMS/信心度門檻的掃描?
+\item \textbf{預訓練不匹配:}YOLO 權重是以 RGB 預訓練,$\hat R$ 輸入可能失去遷移優勢。為了公平比較,是否也要從頭訓練?
+\item \textbf{解析度:}$\hat R$ 會被縮放回原尺寸,這會影響框的位置或損失細節嗎?
+\end{enumerate}
+\end{frame}
+
+%% ---------------------------------------------------------------
+\begin{frame}{6. 重現:去年的結果(目標)}
+\small
+\begin{columns}[T]
+\column{0.55\textwidth}
+\begin{tabular}{llccc}
+\toprule
+資料 & 設定 & P & R & mAP@.5:.95\\
+\midrule
+Val & E1 RGB$\to$RGB & 0.647 & 0.616 & 0.485\\
+Val & E3 $\hat R\to\hat R$ & 0.651 & 0.563 & 0.445\\
+Test & E1 RGB$\to$RGB & 0.680 & 0.589 & 0.482\\
+Test & E3 $\hat R\to\hat R$ & 0.663 & 0.545 & 0.431\\
+\bottomrule
+\end{tabular}
+
+\vspace{6pt}
+設定:YOLOv8n(預訓練)、100 epochs、640 px、batch 16、Adam、lr $10^{-3}$、patience 20。
+\column{0.42\textwidth}
+\textbf{去年的發現}
+\begin{itemize}
+\item 去陰影\alert{沒有}幫助:test mAP@.5:.95 下降 $0.050$。
+\item 主要是漏偵測增加(recall 降低)。
+\item 退步最多的類別:\texttt{lamp}、\texttt{sofa\_chair}。
+\item 少數案例中 $\hat R$ 能去除誤報。
+\end{itemize}
+\end{columns}
+\end{frame}
+
+\begin{frame}{6. 重現:進度與後續步驟}
+\small
+\begin{tabular}{@{}p{6.2cm}p{2.4cm}p{5.0cm}@{}}
+\toprule
+\textbf{步驟} & \textbf{狀態} & \textbf{備註}\\
+\midrule
+閱讀去年報告與程式碼(\texttt{model/train/eval/ablation}) & 完成 & 程式碼為 YOLOv8 包裝\\
+下載 SUN RGB-D 並轉成 YOLO 格式 & 待更新 & 12 類、seed 42\\
+用 NIID-Net 產生 $\hat R$ & 待更新 & 檔名與標註保持一致\\
+訓練 E1 與 E3(YOLOv8n) & 待更新 & 超參數相同\\
+評估並與去年數字比較 & 待更新 & 檢查差距是否在小範圍內\\
+延伸:E2 與融合 RGB+$\hat S$ & 規劃中 & 教授的 Way 2\\
+\bottomrule
+\end{tabular}
+\vspace{6pt}
+
+\textbf{時程:}重現 E1/E3 $\rightarrow$ 加入 E2 與融合 $\rightarrow$ 模型層級 ablation $\rightarrow$ Part II 進度報告 $\rightarrow$ 期末報告。
+\end{frame}
+
+\begin{frame}{總結}
+\begin{itemize}
+\item \textbf{目標:}分解柔和陰影是否能幫助室內物件偵測?
+\item \textbf{理論:}$\mathbf I=\mathbf R\odot\mathbf S$,以學習式(NIID-Net)分解,並用 YOLOv8 的 mAP 評估。
+\item \textbf{去年結果:}以去陰影完全取代輸入,mAP 下降 0.05。
+\item \textbf{我們的計畫:}先重現 E1/E3,再延伸 E2、融合(Way 2)與模型層級的 ablation。
+\end{itemize}
+\vspace{8pt}
+\centering\Large 謝謝聆聽,歡迎提問
+\end{frame}
+
+\end{document}
