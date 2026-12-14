@@ -18,7 +18,7 @@
 
 \title[室內物件偵測與去陰影]{Improving Indoor Object Detection by Decomposing Soft Shading}
 \subtitle{期末專題口頭報告 Part I:規劃}
-\author[Group X]{Group X \\ 711583114(請補上組員)}
+\author[Group X]{Group X \\ 711583114 王端佑(請補上組員)}
 \institute[NTPU]{國立臺北大學}
 \date{2026 年 12 月 15 日}
 
@@ -181,16 +181,25 @@
 \begin{frame}{3. 專題心智圖}
 \centering
 \begin{tikzpicture}[
-  mm/.style={draw,rounded corners,align=center,font=\scriptsize,inner sep=4pt,text width=2.9cm},
+  mm/.style={draw,rounded corners,align=center,font=\scriptsize,inner sep=4pt,text width=3.5cm},
   root/.style={draw,rounded corners,fill=blue!70!black,text=white,align=center,font=\small\bfseries,inner sep=7pt},
-  arr/.style={thick,gray}]
+  arr/.style={thick,gray},
+  lk/.style={dashed,thick,red!60!black},
+  lb/.style={midway,fill=white,font=\tiny,inner sep=1pt,text=red!60!black,align=center}]
 \node[root] (c) at (0,0) {室內物件偵測\\+ 去陰影};
-\node[mm,fill=teal!20] (d) at (-5,1.5) {\textbf{資料}\\SUN RGB-D、12 類\\train / val / test};
-\node[mm,fill=orange!25] (n) at (0,2.1) {\textbf{去陰影 CNN}\\NIID-Net\\$\hat R$(Way 1)、$\hat S$(Way 2)};
-\node[mm,fill=purple!20] (y) at (5,1.5) {\textbf{偵測器}\\YOLOv8n\\CIoU + DFL + BCE loss};
-\node[mm,fill=red!15] (x) at (-3,-2) {\textbf{實驗}\\E1 / E2 / E3、融合\\ablation};
-\node[mm,fill=green!20] (v) at (3,-2) {\textbf{評估}\\mAP、P、R、各類別\\失敗案例};
-\foreach \n in {d,n,y,x,v} \draw[arr] (c)--(\n);
+\node[mm,fill=teal!20] (d) at (-5,1.9) {\textbf{資料}\\SUN RGB-D、12 類\\train / val / test\\柔和/強烈陰影分組};
+\node[mm,fill=orange!25] (n) at (0,2.5) {\textbf{去陰影 CNN}\\NIID-Net\\texture $\hat R$ + shading $\hat S$\\分解 loss};
+\node[mm,fill=purple!20] (y) at (5,1.9) {\textbf{偵測器}\\YOLOv8n、CIoU + DFL + BCE\\輸入:RGB / $\hat R$ / 融合};
+\node[mm,fill=green!20] (v) at (5,-1.9) {\textbf{評估}\\mAP、P、R、各類別 AP\\失敗案例};
+\node[mm,fill=gray!20] (r) at (0,-2.5) {\textbf{重現}\\去年 E1 / E3\\test mAP@.5:.95:0.482 vs.\ 0.431};
+\node[mm,fill=red!15] (x) at (-5,-1.9) {\textbf{實驗}\\E1 / E2 / E3、融合\\ablation \#1 / \#2 / \#3};
+\foreach \n in {d,n,y,v,r,x} \draw[arr] (c)--(\n);
+\draw[lk] (d)--(n) node[lb]{陰影類型\\決定分組(\#1)};
+\draw[lk] (n)--(y) node[lb]{融合 + loss(\#3)};
+\draw[lk] (y)--(v) node[lb]{偵測結果\\用指標評分};
+\draw[lk] (v)--(r) node[lb]{與去年數字\\比較};
+\draw[lk] (r)--(x) node[lb]{先做基準\\再做延伸};
+\draw[lk] (x)--(d) node[lb]{\#1、\#2\\決定資料};
 \end{tikzpicture}
 \end{frame}
 
@@ -203,7 +212,7 @@
 \midrule
 建立實驗資料 & 公開資料集;train / val / test 資訊;訓練資料 $\ge$ 10,000 筆;代表性影像與主觀觀察;資料分布的量化分析 & SUN RGB-D 2D 框,取最常見 12 類,80/10/10 切分,類別直方圖、JS divergence \\[3pt]
 模型實作 & 架構圖(高層概述與詳細 forward 流程);含驗證的 \texttt{model.py};含 loss 曲線與超參數的 \texttt{train.py} & YOLOv8 包裝 + 去陰影前端;Adam、100 epochs、640 px \\[3pt]
-實驗分析 & 指標與 ablation 說明;\texttt{eval.py}(val + test);\texttt{ablation\_study.py} & mAP/P/R、各類別 AP、輸入表示的 ablation \\[3pt]
+實驗分析 & 指標與 ablation 說明;\texttt{eval.py}(val + test);\texttt{ablation\_study.py} & mAP/P/R、各類別 AP、ablation:\#1 資料分組、\#2 強陰影與稀疏物體、\#3 CNN + loss \\[3pt]
 口頭報告 & Part I 規劃(今天)、Part II 進度 & --- \\
 期末報告 & 完整書面報告 & --- \\
 \bottomrule
@@ -251,6 +260,53 @@ E4 融合* & RGB+$\hat S$ & RGB+$\hat S$\\
 \end{frame}
 
 %% ---------------------------------------------------------------
+\begin{frame}{4. Ablation 規劃(老師白板)}
+\small
+\begin{tabular}{@{}p{0.9cm}p{2.8cm}p{6.0cm}p{4.4cm}@{}}
+\toprule
+ & \textbf{變因} & \textbf{設定} & \textbf{比較}\\
+\midrule
+\#1 & 資料分組 & 柔和陰影 soft shading(漸進)與強烈的物體影 hard shading / shadow:混合訓練 vs.\ 分開訓練與檢驗 & 混合(「四不像」)vs.\ 各組分開的模型\\[3pt]
+\#2 & 新資料 & 強陰影、稀疏物體 & 陰影越強,去陰影的幫助是否越大?\\[3pt]
+\#3 & 模型架構 & CNN 分出 texture(去陰影)與 shading 兩支,融合後送進偵測器,並加上額外 loss & 只有偵測器 vs.\ CNN + loss\\
+\bottomrule
+\end{tabular}
+\vspace{6pt}
+
+\textbf{另外提到:}強紋理 vs.\ 弱紋理。紋理弱時,偵測器分不出亮度變化是來自紋理還是陰影。
+
+\textbf{主實驗}仍是基準 E1/E3(與 E2),所以 \#1--\#3 就是\alert{ablation study}(\texttt{ablation\_study.py})。
+\end{frame}
+
+\begin{frame}{4. Ablation \#3:加上 loss 訓練的去陰影 CNN}
+\centering
+
+\begin{tikzpicture}
+\node[box] (i) at (-5.2,0) {輸入\\影像};
+\node[box] (d) at (-1.6,1.2) {Deshade\\(texture)};
+\node[box] (s) at (-1.6,-1.2) {Shading};
+\node[gbox,circle,inner sep=1pt] (p) at (1.0,0) {$\oplus$};
+\node[obox] (o) at (3.5,0) {物件\\偵測器};
+\node[box] (r) at (6.0,0) {偵測結果};
+\node[draw,dashed,rounded corners,fit=(d)(s),inner sep=7pt] (cnn) {};
+\draw[arr] (i.north east) to[out=60,in=180] (d.west);
+\draw[arr] (i.south east) to[out=-60,in=180] (s.west);
+\draw[arr] (d.east) to[out=0,in=100] (p.north);
+\draw[arr] (s.east) to[out=0,in=-100] (p.south);
+\draw[arr] (p)--(o); \draw[arr] (o)--(r);
+\node[font=\scriptsize,red!70!black] at (-1.6,2.45) {$+\mathcal L_{dec}$ (?)};
+\node[font=\scriptsize,red!70!black] at (-1.6,-2.45) {$+\mathcal L_{dec}$ (?)};
+\node[font=\scriptsize,red!70!black] at (3.5,1.1) {$+\mathcal L_{det}$};
+\node[font=\scriptsize,gray] at (-1.6,0) {CNN};
+\end{tikzpicture}
+
+\vspace{4pt}
+\begin{itemize}
+\item 本質分解 $=$ 去陰影 $+$ 最佳化:CNN 要訓練,而不是只做推論。
+\item 待確認:各個 $+\mathcal L$ 加在哪裡(分解、偵測器,或兩者)。
+\end{itemize}
+\end{frame}
+
 \begin{frame}{5. 實作前的問題:教授設計 vs.\ 去年專題}
 \small
 \begin{tabular}{@{}p{2.6cm}p{5.4cm}p{5.8cm}@{}}
@@ -260,7 +316,7 @@ E4 融合* & RGB+$\hat S$ & RGB+$\hat S$\\
 流程 & Way 1(前處理)與 Way 2(陰影作為額外線索) & 只做 Way 1($\hat R\!\to\!$YOLO),融合列為未來工作\\[3pt]
 去陰影 CNN & CNN 是方法的一部分 & 直接使用現成 NIID-Net,僅推論、只取反射率輸出\\[3pt]
 實驗 & 與原始影像的基準比較 & 只做 E1 與 E3,略過 E2\\[3pt]
-Ablation & 針對\emph{我們的模型}做 ablation & 只掃評估階段的 NMS-IoU 與信心度門檻\\[3pt]
+Ablation & 針對\emph{我們的模型}:資料分組與帶 loss 的 CNN 分支(\#1--\#3) & 只掃評估階段的 NMS-IoU 與信心度門檻\\[3pt]
 資料 & 訓練資料 $\ge$ 10,000 筆 & 7,446 張訓練影像(12 類共 52,750 個框)\\[3pt]
 \texttt{model.py} & 實作詳細流程 & 只是 Ultralytics \texttt{predict} 的薄包裝\\
 \bottomrule
@@ -273,9 +329,9 @@ Ablation & 針對\emph{我們的模型}做 ablation & 只掃評估階段的 NMS-
 \item \textbf{資料量:}「10,000 筆」是指影像還是標註框?SUN RGB-D 只有 10,335 張,可以用框數計算,或再加入第二個資料集嗎?
 \item \textbf{Way 2:}一定要實作融合(RGB + 陰影圖 $\hat S$)嗎?還是重現 Way 1 就足夠?
 \item \textbf{預訓練去陰影模型:}\texttt{model.py} 可以只用僅推論的 NIID-Net 嗎?還是必須自己實作或微調 CNN?
-\item \textbf{Ablation:}以輸入表示(RGB、$\hat R$、RGB+$\hat S$)與凍結/預訓練設定做 ablation,是否可取代 NMS/信心度門檻的掃描?
+\item \textbf{Ablation:}\#1(柔和/強烈陰影混合 vs.\ 分開)、\#2(強陰影、稀疏物體)、\#3(CNN + loss)是否足夠?柔和 vs.\ 強烈陰影、強 vs.\ 弱紋理要怎麼定義?稀疏物體的資料從哪裡來?
 \item \textbf{預訓練不匹配:}YOLO 權重是以 RGB 預訓練,$\hat R$ 輸入可能失去遷移優勢。為了公平比較,是否也要從頭訓練?
-\item \textbf{解析度:}$\hat R$ 會被縮放回原尺寸,這會影響框的位置或損失細節嗎?
+\item \textbf{\#3 的 loss:}各個 $+\mathcal L$ 加在哪裡(分解、偵測器,或兩者)?「分開訓練」是兩個模型,還是一個模型分子集評估?
 \end{enumerate}
 \end{frame}
 
@@ -320,11 +376,12 @@ Test & E3 $\hat R\to\hat R$ & 0.663 & 0.545 & 0.431\\
 訓練 E1 與 E3(YOLOv8n) & 待更新 & 超參數相同\\
 評估並與去年數字比較 & 待更新 & 檢查差距是否在小範圍內\\
 延伸:E2 與融合 RGB+$\hat S$ & 規劃中 & 教授的 Way 2\\
+Ablation \#1--\#3(分組、新資料、CNN + loss) & 規劃中 & 老師白板\\
 \bottomrule
 \end{tabular}
 \vspace{6pt}
 
-\textbf{時程:}重現 E1/E3 $\rightarrow$ 加入 E2 與融合 $\rightarrow$ 模型層級 ablation $\rightarrow$ Part II 進度報告 $\rightarrow$ 期末報告。
+\textbf{時程:}重現 E1/E3 $\rightarrow$ 加入 E2 與融合 $\rightarrow$ ablation \#1--\#3 $\rightarrow$ Part II 進度報告 $\rightarrow$ 期末報告。
 \end{frame}
 
 \begin{frame}{總結}
@@ -332,7 +389,7 @@ Test & E3 $\hat R\to\hat R$ & 0.663 & 0.545 & 0.431\\
 \item \textbf{目標:}分解柔和陰影是否能幫助室內物件偵測?
 \item \textbf{理論:}$\mathbf I=\mathbf R\odot\mathbf S$,以學習式(NIID-Net)分解,並用 YOLOv8 的 mAP 評估。
 \item \textbf{去年結果:}以去陰影完全取代輸入,mAP 下降 0.05。
-\item \textbf{我們的計畫:}先重現 E1/E3,再延伸 E2、融合(Way 2)與模型層級的 ablation。
+\item \textbf{我們的計畫:}先重現 E1/E3,再延伸 E2、融合(Way 2)與 ablation \#1--\#3。
 \end{itemize}
 \vspace{8pt}
 \centering\Large 謝謝聆聽,歡迎提問
