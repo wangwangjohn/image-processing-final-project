@@ -73,28 +73,10 @@
 
 \begin{frame}{1. 兩條候選流程(教授的設計)}
 \centering
-\begin{tikzpicture}[node distance=7mm]
-\node[font=\small\bfseries] at (0,2.6) {Way 1:去陰影作為前處理};
-\node[box] (a1) at (-5.2,1.6) {室內影像\\$I$};
-\node[box,right=of a1] (a2) {CNN\\去陰影};
-\node[box,right=of a2] (a3) {去陰影影像\\$I'$};
-\node[obox,right=of a3] (a4) {物件偵測器\\(YOLO)};
-\node[box,right=of a4] (a5) {框、類別};
-\draw[arr] (a1)--(a2); \draw[arr] (a2)--(a3); \draw[arr] (a3)--(a4); \draw[arr] (a4)--(a5);
+\includegraphics[width=0.93\textwidth,trim=65 646 58 51,clip,page=2]{../report.pdf}
 
-\node[font=\small\bfseries] at (0,0.6) {Way 2:陰影圖作為額外線索};
-\node[box] (b1) at (-5.2,-0.7) {室內影像\\$I$};
-\node[box,right=of b1] (b2) {CNN\\陰影估計};
-\node[box,right=of b2] (b3) {陰影圖\\$S$};
-\node[gbox,circle,right=of b3,inner sep=1pt] (b4) {$\oplus$};
-\node[obox,right=of b4] (b5) {物件偵測器\\(YOLO)};
-\node[box,right=of b5] (b6) {框、類別};
-\draw[arr] (b1)--(b2); \draw[arr] (b2)--(b3); \draw[arr] (b3)--(b4); \draw[arr] (b4)--(b5); \draw[arr] (b5)--(b6);
-\draw[arr] (b1.south) to[out=-60,in=-120] node[below,font=\scriptsize]{融合 / 串接} (b4.south);
-\end{tikzpicture}
-
-\vspace{14pt}
-\small $\oplus$:通道串接 $[I,S]$、相加 $I+S$,或可學習的融合模組。
+\vspace{4pt}
+\footnotesize 圖片來源:去年專題報告(Figure 1)。Way 1:先去陰影再偵測;Way 2:把陰影圖當額外線索與原圖融合後再偵測。去年只做了 Way 1。
 \end{frame}
 
 %% ---------------------------------------------------------------
