@@ -1,0 +1,1 @@
+Put info.json and the image/ folder of the SUN RGB-D 2D export here.

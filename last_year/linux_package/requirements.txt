@@ -1,0 +1,10 @@
+ultralytics
+pillow
+pyyaml
+pandas
+matplotlib
+numpy
+gdown
+# torch / torchvision: install the build that matches your CUDA first, e.g.
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu121
+# (ultralytics will otherwise pull a default build)

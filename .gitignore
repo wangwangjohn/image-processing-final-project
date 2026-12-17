@@ -1,0 +1,32 @@
+# --- large data (re-creatable with prepare_data.py / make_rhat.py) ---
+/archive/
+/dataset/
+/third_party/
+
+# --- model weights and training outputs ---
+*.pt
+*.pth
+*.pth.tar
+/last_year/runs/detect/runs/
+/this_year/runs/
+
+# --- archives / duplicate copies ---
+*.zip
+/final (1)/
+
+# --- tools and caches ---
+__pycache__/
+*.pyc
+/graphify-out/
+.claude/
+
+# --- LaTeX build files ---
+*.aux
+*.log
+*.out
+*.toc
+*.nav
+*.snm
+*.synctex.gz
+*.fls
+*.fdb_latexmk
