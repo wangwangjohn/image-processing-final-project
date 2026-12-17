@@ -1,0 +1,207 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{fontspec}
+\usepackage{xeCJK}
+\setCJKmainfont[AutoFakeBold=2.5]{Microsoft JhengHei}
+\setCJKsansfont[AutoFakeBold=2.5]{Microsoft JhengHei}
+\setCJKmonofont{Microsoft JhengHei}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs,array}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds}
+\usepackage[hidelinks]{hyperref}
+\setlist{itemsep=2pt,topsep=3pt}
+\definecolor{accent}{HTML}{1F5F8B}
+\definecolor{frozen}{HTML}{DDE6F0}
+\definecolor{train}{HTML}{FBE3C8}
+\definecolor{plain}{HTML}{F3F3F3}
+\usepackage{titlesec}
+\titleformat{\section}{\large\bfseries\color{accent}}{\thesection}{0.6em}{}
+\newcommand{\code}[1]{\texttt{\small #1}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+\title{\textbf{端對端訓練計畫：自行訓練的 NIID-Net + YOLOv8}}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+\vspace{-2.2cm}
+
+\section{目標與設定}
+去年專題把官方預訓練的 NIID-Net 當成\textbf{固定的前處理}（只做推論，存成 $\hat R$ 圖檔），再單獨訓練 YOLO（E3），結果比直接用 RGB 差（test mAP@.5:.95：0.431 vs.\ 0.482）。
+
+本計畫的主軸：\textbf{由我們自己訓練去陰影網路，並讓偵測 loss 的梯度一路傳回該網路（端對端）。}
+
+\textbf{設定（B1）}
+\begin{itemize}
+\item \code{IID\_model}（產生反射率 $R$ 與光照 $L$ 的分支）：\textbf{隨機初始化，由我們訓練}，不載入官方權重。
+\item NEM 法向量模組：沿用官方預訓練並\textbf{凍結}。SUN RGB-D 沒有法向量真值，無法自行訓練；它也不是本研究重點。
+\item YOLOv8n：COCO 預訓練，參與訓練。
+\item \textbf{直接進行端對端聯合訓練}，不另外做自監督初始化階段。
+\item E1（純 YOLO、RGB 輸入，test mAP@.5:.95 = 0.490，已重現）只作為參考數字，不再重跑。
+\end{itemize}
+
+\textbf{研究問題}
+\begin{itemize}
+\item \textbf{RQ-A}：自行訓練的去陰影網路，能否讓偵測優於固定官方去陰影（E3）？
+\item \textbf{RQ-B}：輸出 $\hat R$（去陰影）、$\hat S$（陰影當特徵）或兩者並用，哪一種對偵測最有幫助？
+\item \textbf{RQ-C}：$\mathcal L_{\text{intrinsic}}$ 在沒有真值的情況下，對端對端訓練的穩定性與結果有多大貢獻？
+\end{itemize}
+
+\section{整體架構}
+\begin{center}
+\begin{tikzpicture}[
+  node distance=5.5mm,
+  blk/.style={draw,rounded corners=2pt,minimum width=62mm,minimum height=9mm,align=center,font=\small,inner sep=3pt},
+  fz/.style={blk,fill=frozen},
+  tr/.style={blk,fill=train},
+  pl/.style={blk,fill=plain},
+  note/.style={font=\scriptsize,text width=54mm,align=left,color=black!70},
+  ar/.style={-{Latex[length=2mm]},thick,color=accent},
+  gr/.style={-{Latex[length=2mm]},thick,color=red!70!black,dashed}
+]
+\node[pl] (in) {RGB 影像 $I$（sRGB）};
+\node[pl,below=of in] (pre) {可微預處理\\resize（約 320$\times$240）、ImageNet 正規化};
+\node[fz,below=of pre] (nem) {NEM 法向量模組（SENet，官方權重）\\$\rightarrow$ 法向量 $N$、特徵 $x_{b1..b3}$};
+\node[tr,below=of nem] (iid) {\code{IID\_model}（\textbf{隨機初始化}）\\$\rightarrow$ 反射率 $\hat R$（線性 RGB）、光照 $L$};
+\node[pl,below=of iid] (bridge) {可微銜接層與模式選擇\\$\hat R$ / $\hat S$ / RGB+$\hat S$ $\rightarrow$ sRGB、resize 640};
+\node[tr,below=of bridge] (yolo) {YOLOv8n（COCO 預訓練）};
+\node[pl,below=of yolo] (out) {預測框 $\rightarrow$ $\mathcal L_{\text{det}}$（box + cls + dfl）};
+\foreach \a/\b in {in/pre,pre/nem,nem/iid,iid/bridge,bridge/yolo,yolo/out}{\draw[ar] (\a)--(\b);}
+\node[note,right=8mm of nem] {\textbf{凍結，用 \code{no\_grad} 計算}：它在 \code{IID\_model} 上游，梯度不需經過，可大幅省顯存。};
+\node[note,right=8mm of iid] {\textbf{我們訓練}：學習率 $10^{-4}$。$S=\mathrm{relu}(N\!\cdot\! L)$，重建 $=S\!\cdot\! R$。$\mathcal L_{\text{intrinsic}}$ 直接作用於此。};
+\node[note,right=8mm of bridge] {\textbf{必須可微}：不能像 \code{make\_rhat.py} 存成 jpg 再讀回。};
+\node[note,right=8mm of yolo] {\textbf{先凍結再放開}（見第 4 節）。};
+\end{tikzpicture}
+\end{center}
+
+\begin{center}
+\fcolorbox{black!30}{white}{\parbox{0.9\linewidth}{\centering
+$\mathcal L \;=\; \mathcal L_{\text{det}} \;+\; \mathcal L_{\text{intrinsic}}$\qquad（梯度：$\mathcal L_{\text{det}}\rightarrow$ YOLO $\rightarrow$ 銜接層 $\rightarrow$ \code{IID\_model}）}}
+\end{center}
+\small 圖例：\colorbox{frozen}{\ 藍\ } 凍結　\colorbox{train}{\ 橘\ } 訓練　\colorbox{plain}{\ 灰\ } 無參數的運算。\normalsize
+
+\section{Loss 設計}
+\begin{center}
+\small
+\begin{tabular}{@{}p{2.4cm}p{6.6cm}p{2.0cm}p{3.8cm}@{}}
+\toprule
+項 & 式子 & 標註 & 作用\\
+\midrule
+$\mathcal L_{\text{det}}$ & YOLO 的 box + cls + dfl & 框標註 & 讓去陰影網路為偵測而調整（端對端的訊號）\\[3pt]
+$\mathcal L_{\text{intrinsic}}$ & $\lVert\log I-\log R-\log S\rVert_1+\lambda_R\lVert\nabla\log R\rVert_1+\lambda_S\lVert\nabla\log S\rVert_2^2$ & 無 & 保持 $I=R\!\cdot\! S$；$R$ 分段常數；$S$ 平滑\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{itemize}
+\item \textbf{不使用蒸餾項}：蒸餾會把輸出拉向官方結果，與「自行訓練」矛盾；僅在對照組（官方權重微調）中使用。
+\item $I$ 先轉成\textbf{線性空間}再算 $\mathcal L_{\text{intrinsic}}$（NIID-Net 的 $R$ 是線性 RGB）。取 log 前一律 \code{clamp(min=1e-4)}。
+\item $R$ 用 L1 梯度（保留銳利的材質邊緣），$S$ 用 L2 梯度（陰影漸變）。
+\item \textbf{尺度模糊}：$cR$ 與 $S/c$ 乘積相同。沒有蒸餾作錨點，須對 $\hat R$ 做\textbf{逐張均值正規化}來固定尺度。
+\item 起始權重（需調）：$\lambda_R=0.1$、$\lambda_S=0.1$，$\mathcal L_{\text{intrinsic}}$ 整體再乘一個外層係數 $\beta$（起始 1.0）。訓練前先印出各項 loss 的量級再調比例。
+\end{itemize}
+
+\section{訓練策略（直接端對端）}
+\begin{center}
+\small
+\begin{tabular}{@{}p{2.8cm}p{3.0cm}p{3.4cm}p{4.4cm}@{}}
+\toprule
+時期 & \code{IID\_model} & YOLO & 說明\\
+\midrule
+前 $k$ epoch（$k\approx5$） & 訓練，lr $10^{-4}$ & \textbf{凍結}（BN 設為 eval） & 隨機初始化的 $\hat R$ 一開始是亂碼，先讓網路穩定，避免破壞預訓練的 YOLO。此時 $\mathcal L_{\text{det}}$ 的梯度仍會傳進 \code{IID\_model}，仍是端對端\\[3pt]
+之後 & 訓練，lr $10^{-4}$ & \textbf{放開}，lr 先 $10^{-4}$，穩定後可調回 $10^{-3}$ & 兩者聯合訓練\\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{itemize}
+\item \textbf{參數分組}：兩個 optimizer 或同一個 optimizer 的兩個參數組，分別設學習率。
+\item \textbf{資料}：沿用現有切分（Train/Val/Test = 7,424 / 932 / 931）與標註，與先前結果完全可比。
+\item \textbf{自訂訓練迴圈}：Ultralytics 的 \code{model.train()} 無法插入前處理網路，需自己寫迴圈並呼叫 YOLO 的 loss；驗證沿用 Ultralytics 的 mAP 評估。
+\item \textbf{資源}：NIID-Net 訓練只有 GPU 版；NEM 以 \code{no\_grad} 計算後，顯存主要來自 \code{IID\_model} 與 YOLO。
+\end{itemize}
+
+\section{輸入模式（去陰影或陰影當特徵）}
+分解器每次都同時算出 $\hat R$ 與 $\hat S$（$\mathcal L_{\text{intrinsic}}$ 需要兩者）；\textbf{模式開關}決定 YOLO 實際吃什麼：
+\begin{center}
+\small
+\begin{tabular}{@{}p{3.0cm}p{4.2cm}p{7.0cm}@{}}
+\toprule
+模式 & YOLO 輸入 & 做法\\
+\midrule
+\code{R}（去陰影） & $\hat R$，3 通道 & YOLO 不需修改\\
+\code{S}（僅陰影） & $\hat S$ 複製成 3 通道 & YOLO 不需修改，用來看陰影本身的資訊量\\
+\code{RGB+S}（陰影當特徵） & RGB 與 $\hat S$ 疊成 4 通道 & YOLO 第一層卷積改為 4 通道，\textbf{新增通道的權重初始化為 0}，其餘沿用預訓練權重：起點行為等同純 RGB，再逐步學會使用 $\hat S$\\
+\bottomrule
+\end{tabular}
+\end{center}
+$\hat S$ 為單通道且可能含 0，送入 YOLO 前先縮放到 0--1。若輸入層融合有效，再考慮特徵層融合（另開小 CNN 處理 $\hat S$，在中間特徵相加），列為後續工作。
+
+\section{實驗設計}
+\begin{center}
+\small
+\begin{tabular}{@{}llp{3.3cm}p{3.5cm}p{3.1cm}@{}}
+\toprule
+編號 & 輸入 & \code{IID\_model} & Loss & 目的\\
+\midrule
+E1 & RGB & 無 & $\mathcal L_{\text{det}}$ & 參考（0.490，不重跑）\\
+E3 & $\hat R$ & 官方，凍結 & $\mathcal L_{\text{det}}$ & 固定官方去陰影對照\\
+\textbf{E5-a} & $\hat R$ & \textbf{隨機，自訓練} & $\mathcal L_{\text{det}}+\mathcal L_{\text{intrinsic}}$ & \textbf{主實驗（去陰影）}\\
+\textbf{E5-b} & RGB+$\hat S$ & \textbf{隨機，自訓練} & $\mathcal L_{\text{det}}+\mathcal L_{\text{intrinsic}}$ & \textbf{主實驗（陰影當特徵）}\\
+E5-c & $\hat S$ & 隨機，自訓練 & 同上 & 陰影本身的資訊量\\
+\midrule
+A-1 & $\hat R$ & 隨機，自訓練 & 僅 $\mathcal L_{\text{det}}$ & 消融：$\mathcal L_{\text{intrinsic}}$ 的貢獻\\
+A-2 & $\hat R$ & 隨機，自訓練 & 同 E5-a，YOLO 不凍結 & 消融：warm-up 的必要性\\
+A-3 & $\hat R$ & 官方，微調 & E5-a + 蒸餾 & 對照：官方起點 vs.\ 自行訓練\\
+\bottomrule
+\end{tabular}
+\end{center}
+另可掃描 $\lambda_R,\lambda_S,\beta$，以及 warm-up 長度 $k$。
+
+\section{評估與分析}
+\begin{itemize}
+\item \textbf{指標}：val/test 的 mAP@.5、mAP@.5:.95、precision、recall；逐類別 AP（特別看去年掉最多的 lamp、sofa\_chair）。
+\item \textbf{$\hat R$、$\hat S$ 品質}：視覺對照；$I=S\!\cdot\! R$ 的重建誤差；與官方 $\hat R$ 的差異（僅作觀察，不作為訓練目標）。
+\item \textbf{訓練曲線}：各項 loss 分開畫，確認 $\mathcal L_{\text{det}}$ 與 $\mathcal L_{\text{intrinsic}}$ 是否互相衝突。
+\item \textbf{報告用語}：SUN RGB-D 沒有 $R,S$ 真值，無法證明 $\hat R$ 更「準」。結論只能寫成「為偵測而訓練的去陰影／陰影特徵前處理」。
+\end{itemize}
+
+\section{風險與對策}
+\begin{center}
+\small
+\begin{tabular}{@{}p{5.6cm}p{9.2cm}@{}}
+\toprule
+風險 & 對策\\
+\midrule
+隨機初始化的 $\hat R$ 破壞預訓練 YOLO & 前 $k$ epoch 凍結 YOLO；YOLO 放開後先用小學習率\\
+沒有蒸餾，$\hat R$ 亮度漂移 & 逐張均值正規化；$\mathcal L_{\text{intrinsic}}$ 的資料項\\
+直接端對端不收斂（沒有自監督初始化） & 先調 $\beta$ 與學習率；若仍失敗，退回「先只用 $\mathcal L_{\text{intrinsic}}$ 訓練幾個 epoch」的兩段式，並列入報告的消融\\
+$\hat R$、$\hat S$ 退化成任意特徵 & 以 $\mathcal L_{\text{intrinsic}}$ 與重建誤差監控；A-1 消融量化其貢獻\\
+顯存不足 & NEM 用 \code{no\_grad}；小 batch + gradient accumulation；先用小子集驗證流程\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{實作步驟}
+\begin{enumerate}
+\item 取得官方預訓練權重（\code{pretrained\_model/final.pth.tar}，供 NEM 與對照組 E3 使用），確認 \code{make\_rhat.py} 能跑。
+\item 寫 \code{e2e\_model.py}：NEM（\code{no\_grad}）+ 隨機初始化的 \code{IID\_model} + 可微銜接層（含模式開關）+ YOLO。
+\item 寫 \code{e2e\_loss.py}：$\mathcal L_{\text{intrinsic}}$（含線性空間轉換、clamp、均值正規化）。
+\item 驗證：梯度確實傳到 \code{IID\_model}（參數 \code{grad} 不為 None）；NEM 無梯度；\code{RGB+S} 模式在新通道權重為 0 時輸出等同純 RGB。
+\item 寫 \code{train\_e2e.py}：自訂迴圈、兩組學習率、YOLO warm-up 凍結與放開、評估、存檔。
+\item 依實驗表跑 E5-a、E5-b、E5-c，再跑消融 A-1 到 A-3。
+\end{enumerate}
+
+\section{待確認}
+\begin{itemize}
+\item GPU 型號與顯存（決定 batch 與可行性）。
+\item 老師是否接受「只用偵測標註、無 $R,S$ 真值」的端對端訓練，或預期搭配 CGIntrinsics／IIW／SAW 做多任務監督。
+\item 老師所說「陰影當特徵」是否接受輸入層融合（4 通道），或要求特徵層融合。
+\item 使用的 Ultralytics 版本（影響自訂迴圈中取 YOLO loss 的寫法）。
+\end{itemize}
+
+\end{document}
