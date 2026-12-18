@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # End-to-end training runs on a GPU machine (e2e-plan.tex, Sec. 6).  Run from anywhere:  bash this_year/run_e2e.sh <step> ...
 #
-#   steps: check  smoke  pilot  e5a  e5b  e5c  a1  a2  all
+#   steps: check  smoke  pilot  rgb  e5a  e5b  a1  a2  all
 #   bash run_e2e.sh check smoke pilot      # first time: sanity checks, 2-epoch run, 10% data run (E5-a)
-#   bash run_e2e.sh e5a e5b e5c            # main experiments
+#   bash run_e2e.sh rgb e5a e5b            # main comparison: plain RGB baseline vs R_hat vs RGB+S_hat (all same pipeline)
 #   bash run_e2e.sh a1 a2                  # ablations
 #
 # Settings by environment variable, e.g.  DEVICE=1 BATCH=8 EPOCHS=30 bash run_e2e.sh e5a
@@ -21,13 +21,13 @@ COMMON=(--device "$DEVICE" --batch "$BATCH" --workers "$WORKERS" --lr_iid "$LR_I
 step_check() { python e2e_check.py; python -c "import torch; assert torch.cuda.is_available(), 'CUDA not available'; print('GPU:', torch.cuda.get_device_name(0))"; }
 step_smoke() { python train_e2e.py "${COMMON[@]}" --fraction 0.002 --val_fraction 0.01 --epochs 2 --warmup_epochs 1 --batch 4 --name smoke; }
 step_pilot() { python train_e2e.py "${COMMON[@]}" --mode R --fraction 0.1 --val_fraction 0.3 --epochs 10 --warmup_epochs 2 --name pilot_e5a; }
+step_rgb()   { python train_e2e.py "${COMMON[@]}" --mode RGB   --epochs "$EPOCHS" --name rgb_base; }
 step_e5a()   { python train_e2e.py "${COMMON[@]}" --mode R     --epochs "$EPOCHS" --warmup_epochs "$WARMUP" --name e5a; }
 step_e5b()   { python train_e2e.py "${COMMON[@]}" --mode RGB+S --epochs "$EPOCHS" --warmup_epochs "$WARMUP" --name e5b; }
-step_e5c()   { python train_e2e.py "${COMMON[@]}" --mode S     --epochs "$EPOCHS" --warmup_epochs "$WARMUP" --name e5c; }
 step_a1()    { python train_e2e.py "${COMMON[@]}" --mode R --no_intrinsic --epochs "$EPOCHS" --warmup_epochs "$WARMUP" --name a1; }
 step_a2()    { python train_e2e.py "${COMMON[@]}" --mode R --epochs "$EPOCHS" --warmup_epochs 0 --name a2; }
 
-STEPS=("$@"); [ ${#STEPS[@]} -eq 0 ] && { echo "usage: bash run_e2e.sh check|smoke|pilot|e5a|e5b|e5c|a1|a2|all"; exit 1; }
-[ "${STEPS[0]}" = all ] && STEPS=(check e5a e5b e5c a1 a2)
+STEPS=("$@"); [ ${#STEPS[@]} -eq 0 ] && { echo "usage: bash run_e2e.sh check|smoke|pilot|rgb|e5a|e5b|a1|a2|all"; exit 1; }
+[ "${STEPS[0]}" = all ] && STEPS=(check rgb e5a e5b a1 a2)
 for s in "${STEPS[@]}"; do echo "=================== step: $s ==================="; "step_$s"; done
 echo "finished. results are under this_year/runs/"

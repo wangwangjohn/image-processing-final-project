@@ -71,7 +71,9 @@ python make_rhat.py --limit 5 --splits test
 
 應該會輸出 5 張反射率影像到 `dataset/sun2d_yolo_noempty_Rhat/images/test/`。這一步之後可以刪除,不影響其他流程。
 
-## 4. 去年的流程(E1 / E3)
+## 4. 去年的流程(E1 / E3,僅供參考)
+
+> 今年的實驗不再使用這套「離線轉換 R_hat 資料集」的做法,全部改用第 5 節的端對端流程。`last_year/` 保留作存檔,今年的程式不會呼叫它(只會讀 `last_year/yolov8n.pt`)。第 3 節的 `make_rhat.py --limit 5` 檢查只是為了確認 NIID-Net 能載入,不是今年流程的必要步驟。
 
 在 `last_year/` 底下:
 
@@ -87,13 +89,13 @@ python ablation_study.py
 
 ## 5. 今年的端對端訓練
 
-計畫見 `this_year/e2e-plan.pdf`。NEM 凍結並使用官方權重,`IID_model` 隨機初始化、由我們訓練;只會從 `final.pth.tar` 讀取 NEM 的權重。在 `this_year/` 底下:
+計畫見 `this_year/e2e-plan.pdf`。NEM 凍結並使用官方權重,`IID_model` 隨機初始化、由我們訓練;只會從 `final.pth.tar` 讀取 NEM 的權重。所有實驗用同一套資料處理、優化器和評估,所以結果可以互相比較。在 `this_year/` 底下:
 
 ```
 python e2e_check.py                                  # 梯度、凍結、RGB+S 初始化的檢查(CPU 可)
+python train_e2e.py --mode RGB --name rgb_base       # 基準:純 RGB,不經過 NIID-Net
 python train_e2e.py --mode R --name e5a              # E5-a
 python train_e2e.py --mode RGB+S --name e5b          # E5-b
-python train_e2e.py --mode S --name e5c              # E5-c
 python train_e2e.py --mode R --no_intrinsic --name a1        # A-1
 python train_e2e.py --mode R --warmup_epochs 0 --name a2     # A-2
 ```

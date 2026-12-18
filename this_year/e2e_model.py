@@ -10,7 +10,8 @@ e2e_model.py - End-to-end model: [frozen NEM] -> [trainable, randomly initialise
     -> bridge (differentiable): pick YOLO input by `mode`, resize to YOLO size
     -> YOLOv8n (COCO pretrained)
 
-Modes:  "R"      YOLO sees R_hat (3 ch)
+Modes:  "RGB"    baseline: YOLO sees the plain RGB image; no NEM / IID_model at all (same data pipeline and loss otherwise)
+        "R"      YOLO sees R_hat (3 ch)
         "S"      YOLO sees S_hat copied to 3 ch
         "RGB+S"  YOLO sees [RGB, S_hat] (4 ch); first conv gets a 4th input channel initialised to 0
 
@@ -33,7 +34,7 @@ ROOT = Path(__file__).resolve().parent.parent
 NIID_DIR = ROOT / "third_party" / "NIID-Net"
 DEFAULT_NIID_WEIGHTS = NIID_DIR / "pretrained_model" / "final.pth.tar"
 
-MODES = ("R", "S", "RGB+S")
+MODES = ("RGB", "R", "S", "RGB+S")
 
 
 def _import_niid():
@@ -76,15 +77,18 @@ class E2EModel(nn.Module):
         self.yolo_size = yolo_size
 
         # --- NIID-Net: only NEM is loaded from the official checkpoint; IID_model stays randomly initialised ---
-        niid = _import_niid()()
-        ckpt = torch.load(str(niid_weights), map_location="cpu", weights_only=False)
-        niid.NEM_coarse_model.load_state_dict(ckpt["NEM_coarse_state_dict"])
-        niid.NEM_refine_model.load_state_dict(ckpt["NEM_refine_state_dict"])
-        self.niid = niid
-        for p in list(niid.NEM_coarse_model.parameters()) + list(niid.NEM_refine_model.parameters()):
-            p.requires_grad = False
-        self.niid.stats_mean.requires_grad = False
-        self.niid.stats_std.requires_grad = False
+        # (the plain-RGB baseline does not use NIID-Net at all)
+        self.niid = None
+        if mode != "RGB":
+            niid = _import_niid()()
+            ckpt = torch.load(str(niid_weights), map_location="cpu", weights_only=False)
+            niid.NEM_coarse_model.load_state_dict(ckpt["NEM_coarse_state_dict"])
+            niid.NEM_refine_model.load_state_dict(ckpt["NEM_refine_state_dict"])
+            self.niid = niid
+            for p in list(niid.NEM_coarse_model.parameters()) + list(niid.NEM_refine_model.parameters()):
+                p.requires_grad = False
+            self.niid.stats_mean.requires_grad = False
+            self.niid.stats_std.requires_grad = False
 
         # --- YOLOv8n (Ultralytics) ---
         from ultralytics import YOLO
@@ -100,10 +104,10 @@ class E2EModel(nn.Module):
     # ----- parameter groups / freezing -----
     @property
     def nem_modules(self):
-        return [self.niid.NEM_coarse_model, self.niid.NEM_refine_model]
+        return [] if self.niid is None else [self.niid.NEM_coarse_model, self.niid.NEM_refine_model]
 
     def iid_parameters(self):
-        return self.niid.IID_model.parameters()
+        return iter(()) if self.niid is None else self.niid.IID_model.parameters()
 
     def yolo_parameters(self):
         return self.yolo.parameters()
@@ -141,7 +145,9 @@ class E2EModel(nn.Module):
     # ----- differentiable bridge -----
     def bridge(self, img_srgb: torch.Tensor, d: Dict[str, torch.Tensor]) -> torch.Tensor:
         sz = (self.yolo_size, self.yolo_size)
-        if self.mode in ("R",):
+        if self.mode == "RGB":
+            out = F.interpolate(img_srgb, size=sz, mode="bilinear", align_corners=True)
+        elif self.mode == "R":
             R = d["R_lin"]
             # per-image mean normalisation fixes the c*R vs S/c scale ambiguity (no distillation anchor)
             tgt = srgb_to_linear(d["x"]).mean(dim=(1, 2, 3), keepdim=True)
@@ -161,7 +167,7 @@ class E2EModel(nn.Module):
 
     def forward(self, img_srgb: torch.Tensor):
         """Returns (yolo_preds, decomposition dict). In train mode yolo_preds is Ultralytics' raw training output."""
-        d = self.decompose(img_srgb)
+        d = {} if self.mode == "RGB" else self.decompose(img_srgb)
         x = self.bridge(img_srgb, d)
         return self.yolo(x), d
 

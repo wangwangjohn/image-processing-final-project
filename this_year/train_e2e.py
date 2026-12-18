@@ -7,9 +7,9 @@ Schedule: first --warmup_epochs epochs YOLO is frozen (BN in eval) but L_det sti
 Validation: our own loop around Ultralytics' NMS and ap_per_class (the Ultralytics trainer cannot host a pre-network).
 
 Experiments (see plan Sec. 6), run from this_year/:
+  RGB   python train_e2e.py --mode RGB   --name rgb_base   (baseline: same pipeline, plain RGB, no NIID-Net; compare E5-* with this)
   E5-a  python train_e2e.py --mode R     --name e5a
   E5-b  python train_e2e.py --mode RGB+S --name e5b
-  E5-c  python train_e2e.py --mode S     --name e5c
   A-1   python train_e2e.py --mode R --no_intrinsic --name a1
   A-2   python train_e2e.py --mode R --warmup_epochs 0 --name a2
 Quick smoke test on CPU:
@@ -181,8 +181,10 @@ def main():
     val_dl = DataLoader(val_ds, shuffle=False, **kw)
     print(f"train {len(train_ds)} imgs | val {len(val_ds)} imgs | mode={args.mode} | device={device}")
 
+    if args.mode == "RGB" and args.warmup_epochs != 0:
+        print("mode RGB has nothing but YOLO to train -> forcing --warmup_epochs 0")
+        args.warmup_epochs = 0
     model = E2EModel(mode=args.mode, yolo_size=args.imgsz).to(device)
-    assert model.yolo.nc == nc or True
     # COCO head has 80 classes; replace it with an nc-class head while keeping the pretrained backbone/neck
     if model.yolo.nc != nc:
         model.yolo = _reset_head(model.yolo, nc, names)
@@ -214,8 +216,11 @@ def main():
             preds, d = model(imgs)
             l_det, _ = model.detection_loss(preds, batch)
             l_det = l_det.sum() / imgs.shape[0]  # per-image mean (Ultralytics returns batch-scaled loss)
-            l_int, parts = intrinsic_loss(d["x"], d["R_lin"], d["S"], args.lambda_r, args.lambda_s)
-            loss = l_det if args.no_intrinsic else l_det + args.beta * l_int
+            if args.mode == "RGB":  # no decomposition -> no intrinsic loss
+                l_int, parts = l_det.new_zeros(()), {k: l_det.new_zeros(()) for k in ("data", "reg_R", "reg_S")}
+            else:
+                l_int, parts = intrinsic_loss(d["x"], d["R_lin"], d["S"], args.lambda_r, args.lambda_s)
+            loss = l_det if (args.no_intrinsic or args.mode == "RGB") else l_det + args.beta * l_int
             opt.zero_grad(set_to_none=True)
             loss.backward()
             torch.nn.utils.clip_grad_norm_([p for g in opt.param_groups for p in g["params"]], args.grad_clip)
