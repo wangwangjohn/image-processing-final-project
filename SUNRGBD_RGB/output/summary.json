@@ -1,0 +1,23 @@
+{
+  "counts": {
+    "soft_shading": 5000,
+    "hard_shading": 5000,
+    "reserved": 335
+  },
+  "scanned": 10335,
+  "unreadable": [],
+  "low_evidence": 0,
+  "rank_all": true,
+  "normalization_p5": [
+    0.08011800572276115,
+    0.18255797773599625,
+    0.07649915744198363
+  ],
+  "normalization_p95": [
+    0.41451151967048644,
+    0.2830100774765014,
+    0.2686400312991494
+  ],
+  "size": 480,
+  "min_evidence": 0.001
+}
