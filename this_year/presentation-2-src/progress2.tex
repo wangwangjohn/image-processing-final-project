@@ -1,0 +1,214 @@
+\documentclass[aspectratio=169,10pt]{beamer}
+\usefonttheme{serif}
+\usepackage{xeCJK}
+\setmainfont{Times New Roman}
+\setsansfont{Times New Roman}
+\setCJKmainfont{MingLiU}
+\usepackage{amsmath,booktabs,tikz,graphicx,xcolor}
+\usetikzlibrary{arrows.meta,positioning,shapes.misc}
+\definecolor{navy}{HTML}{1B2A41}
+\definecolor{teal}{HTML}{15808F}
+\definecolor{redk}{HTML}{A01818}
+\setbeamertemplate{navigation symbols}{}
+\setbeamercolor{normal text}{fg=black}
+\setbeamercolor{structure}{fg=teal}
+\setbeamertemplate{itemize item}{\color{teal}$\bullet$}
+\setbeamerfont{frametitle}{series=\bfseries,size=\Large}
+\setbeamercolor{frametitle}{fg=navy}
+\setbeamertemplate{frametitle}{\vspace{0.6em}\hspace{0.3em}\usebeamercolor[fg]{frametitle}\usebeamerfont{frametitle}\insertframetitle\par\vspace{0.15em}\hspace{0.3em}{\color{teal}\rule{1.4cm}{1.2pt}}}
+\setbeamertemplate{footline}{\leavevmode\hspace{0.4cm}{\footnotesize\color{gray}Group 1\quad|\quad Indoor Object Detection + De-shading\hfill\insertframenumber\,/\,\inserttotalframenumber\hspace{0.4cm}}\vspace{0.3cm}}
+\setbeamersize{text margin left=0.6cm,text margin right=0.6cm}
+\newcommand{\hl}[1]{{\color{redk}#1}}
+\newcommand{\sect}[1]{{\bfseries\color{navy}#1}\par\vspace{0.2em}}
+
+\begin{document}
+
+\begin{frame}[plain]
+\vspace{1.2cm}\hspace{0.3cm}\begin{minipage}{0.9\textwidth}
+{\fontsize{21}{25}\selectfont\bfseries\color{navy} Improving Indoor Object Detection by\\ Decomposing Soft Shading\par}
+\vspace{0.4em}{\large\color{teal} 期末專題口頭報告 Part II: Progress Report\par}
+\vspace{0.5em}{\color{teal}\rule{2.4cm}{1.5pt}}\par\vspace{0.6em}
+{\small Group 1\\ 711583114 王端佑\\ 711583121 吳思賢\\ 711583105 葉易峻\\ 811576102 陳明達\\ 711382301 盧穎良\par}
+\vspace{0.5em}{\footnotesize\color{gray}國立臺北大學\quad|\quad 2026 年 12 月 22 日}
+\end{minipage}
+\end{frame}
+
+
+
+\begin{frame}{1. Recap: Project Goal and Workflow}
+\centering\vspace{-0.3cm}
+\begin{tikzpicture}[font=\scriptsize,node distance=0.45cm,
+ box/.style={draw=gray,rounded corners=2pt,fill=gray!6,align=center,minimum height=0.9cm,minimum width=1.9cm},
+ cnn/.style={box,fill=teal!10,draw=teal!70!black},arr/.style={-{Stealth},thick,gray!70!black}]
+\node[anchor=west] at (0,1.0) {\bfseries Way 1: De-shading as preprocessing};
+\node[box] (a1) at (0.2,0.2) {RGB Image $I$};
+\node[cnn,right=of a1] (b1) {De-shading CNN};
+\node[box,right=of b1] (c1) {Reflectance $\hat R$};
+\node[box,right=of c1] (d1) {YOLO};
+\node[box,right=of d1] (e1) {Detections};
+\foreach \u/\v in {a1/b1,b1/c1,c1/d1,d1/e1}{\draw[arr](\u)--(\v);}
+\node[anchor=west] at (0,-0.9) {\bfseries Way 2: Shading as an additional cue};
+\node[box] (a2) at (0.2,-2.3) {RGB Image $I$};
+\node[cnn,right=of a2] (b2) {Shading CNN};
+\node[box,right=of b2] (c2) {Shading $\hat S$};
+\node[draw=teal,circle,right=of c2,inner sep=1pt] (f2) {$\oplus$};
+\node[box,right=of f2] (d2) {YOLO};
+\node[box,right=of d2] (e2) {Detections};
+\foreach \u/\v in {a2/b2,b2/c2,c2/f2,f2/d2,d2/e2}{\draw[arr](\u)--(\v);}
+\draw[arr] (a2.north) |- ++(0,0.45) -| node[pos=0.25,above]{RGB} (f2.north);
+\end{tikzpicture}
+
+\vspace{-0.2em}
+\begin{flushleft}\hspace{0.3cm}\begin{minipage}{0.93\textwidth}\footnotesize
+\sect{Goal}探討分離光照資訊（Intrinsic Image Decomposition）是否能改善 Indoor Object Detection。\par
+\vspace{0.3em}\sect{Recap from Part I}去年主要完成 Way 1。
+\end{minipage}\end{flushleft}
+\end{frame}
+
+\begin{frame}{1. Recap: Previous Progress and This Week}
+\begin{columns}[T]
+\column{0.52\textwidth}
+\sect{Previous progress}
+\begin{itemize}\setlength{\itemsep}{0.4em}
+\item SUN RGB-D 轉為 YOLO Format，取 12 個物件類別（Train / Val / Test = 7,424 / 932 / 931）。
+\item E1（RGB Baseline）完成重現：Test mAP@.5:.95 = \textbf{0.490}。
+\item 去年固定使用官方 NIID-Net 的 $\hat R$（E3）：0.431，低於 RGB 的 0.482。
+\end{itemize}
+\column{0.44\textwidth}
+\vspace{0.4cm}
+\begin{block}{This week}
+\textbf{SUN RGB-D Soft / Hard Shading 資料分組}
+\end{block}
+\begin{block}{Next goal}
+自行訓練去陰影網路，與 YOLO 端對端訓練
+\end{block}
+\end{columns}
+\end{frame}
+
+\begin{frame}{2. This Week: Dataset Classification Pipeline}
+\centering\vspace{-0.1cm}
+\begin{tikzpicture}[font=\footnotesize,node distance=0.3cm,
+ box/.style={draw=gray,rounded corners=2pt,fill=gray!6,align=center,minimum height=0.7cm,text width=9.5cm},
+ key/.style={box,fill=teal!10,draw=teal!70!black},arr/.style={-{Stealth},thick,gray!70!black}]
+\node[box] (a) {\textbf{SUNRGBD\_RGB}：10,335 張原始 RGB（長邊縮至 480 px）};
+\node[key,below=of a] (b) {線性亮度 $Y$ $\to$ $\log Y$ 雙邊濾波 $\to$ Shading $\hat S$\\{\scriptsize（$\hat R=I/\hat S$ 一併輸出，但\hl{不參與}分數計算）}};
+\node[key,below=of b] (c) {在 $\hat S$ 的強邊緣上算 $F_g,\,F_w,\,F_e$};
+\node[key,below=of c] (d) {\textbf{Hard Shading Score}\ \ $H=0.4F_g+0.4F_w+0.2F_e$，依 $H$ 由低到高排序};
+\node[draw=teal!60,fill=teal!8,rounded corners=2pt,below left=0.4cm and -2.3cm of d,align=center,text width=2.5cm] (s) {最低 5,000\\\textbf{Soft}};
+\node[draw=gray,fill=gray!10,rounded corners=2pt,below=0.4cm of d,align=center,text width=2.5cm] (r) {中間 335\\Reserved};
+\node[draw=redk!60,fill=red!6,rounded corners=2pt,below right=0.4cm and -2.3cm of d,align=center,text width=2.5cm] (h) {最高 5,000\\\textbf{Hard}};
+\foreach \u/\v in {a/b,b/c,c/d,d/s,d/r,d/h}{\draw[arr](\u)--(\v);}
+\end{tikzpicture}
+\end{frame}
+
+\begin{frame}{2. Grouping Method and Results}
+\begin{columns}[T]
+\column{0.53\textwidth}
+\sect{Weighted Hard Shading Score}
+$$H=0.4F_g+0.4F_w+0.2F_e$$
+\footnotesize
+\begin{itemize}\setlength{\itemsep}{0.25em}
+\item \textbf{強邊緣}：$\log\hat S$ 的 Sobel 梯度 $>0.015$，且邊緣兩側（$\pm6$ px）對比 $>0.12$。
+\item 三項特徵先以全資料 $p_5$--$p_{95}$ 正規化。$F_g$：邊緣梯度大小（P75）。
+\item $F_w$：邊緣銳利度（近 / 遠對比比值的中位數）。是替代指標，不是實測的過渡寬度。
+\item $F_e$：銳利邊緣的比例。
+\end{itemize}
+\column{0.44\textwidth}
+\small
+\begin{tabular}{@{}lr@{}}
+\toprule
+Group & Images\\\midrule
+\textcolor{teal}{Soft}（score 最低）& 5,000\\
+\textcolor{redk}{Hard}（score 最高）& 5,000\\
+Reserved（中間）& 335\\\midrule
+Total & 10,335\\\bottomrule
+\end{tabular}
+
+\vspace{0.4em}
+\includegraphics[width=0.62\textwidth]{fig/hist.png}
+\end{columns}
+\vspace{-0.3em}
+\begin{block}{Important Note}\scriptsize
+Soft / Hard 是依 Score 排序建立的實驗分組，\textbf{並非}原生的陰影真值。以 NIID-Net 的 $\hat S$ 重算（305 張抽樣），分組一致率為 64\%（Spearman $\rho=0.47$），分組對 $\hat S$ 的估計方式有一定敏感度。
+\end{block}
+\end{frame}
+
+\begin{frame}{2. Samples: Soft Shading}
+\centering\vspace{0.1cm}
+\includegraphics[width=0.72\textwidth]{fig/gal_soft.png}\\[0.2em]
+{\footnotesize Soft Shading 組隨機抽樣 8 張（依分數排列）：光線均勻，明暗變化平緩。}
+\end{frame}
+
+\begin{frame}{2. Samples: Hard Shading}
+\centering\vspace{0.1cm}
+\includegraphics[width=0.72\textwidth]{fig/gal_hard.png}\\[0.2em]
+{\footnotesize Hard Shading 組隨機抽樣 8 張（依分數排列）：出現明顯陰影、窗光與強烈明暗對比。}
+\end{frame}
+
+
+\begin{frame}{4. Next Goal: End-to-End Training}
+\begin{columns}[T]
+\column{0.9\textwidth}
+\sect{Motivation}
+\begin{itemize}\setlength{\itemsep}{0.35em}
+\item 去年把官方預訓練 NIID-Net 當\hl{固定前處理}（只做推論、存成 $\hat R$ 圖檔），再訓練 YOLO（E3）。
+\end{itemize}
+\vspace{0.2em}
+\sect{Goal}
+\begin{itemize}\setlength{\itemsep}{0.35em}
+\item 由我們\hl{自己訓練去陰影網路}，讓偵測 loss 的梯度一路傳回該網路（端對端）。
+\end{itemize}
+\end{columns}
+\end{frame}
+
+\begin{frame}{4. Next Goal: Architecture and Loss}
+\begin{columns}[T]
+\column{0.5\textwidth}
+\centering
+\begin{tikzpicture}[font=\scriptsize,node distance=0.28cm,
+ box/.style={draw=gray,rounded corners=2pt,fill=gray!8,align=center,minimum height=0.6cm,text width=4.6cm},
+ frz/.style={box,fill=blue!10,draw=blue!50},trn/.style={box,fill=orange!18,draw=orange!70!black},
+ arr/.style={-{Stealth},gray}]
+\node[box] (a) {RGB 影像 $I$};
+\node[box,below=of a] (b) {可微預處理（resize、正規化）};
+\node[frz,below=of b] (c) {NEM 法向量模組（官方權重，凍結）};
+\node[trn,below=of c] (d) {IID\_model（隨機初始化，自訓練）\\$\to \hat R,\ L$；$\hat S=\mathrm{relu}(N\!\cdot\! L)$};
+\node[box,below=of d] (e) {模式選擇：$\hat R$ / RGB+$\hat S$};
+\node[trn,below=of e] (f) {YOLOv8n（COCO 預訓練）};
+\node[box,below=of f] (g) {預測框 $\to \mathcal L_{\text{det}}$};
+\foreach \u/\v in {a/b,b/c,c/d,d/e,e/f,f/g}{\draw[arr](\u)--(\v);}
+\end{tikzpicture}
+\column{0.48\textwidth}
+\vspace{0.1cm}
+\sect{Loss}
+\vspace{0.5em}
+{\Large $$\mathcal L=\mathcal L_{\text{det}}+\mathcal L_{\text{intrinsic}}$$}
+\vspace{0.3em}
+{\large
+\begin{align*}
+\mathcal L_{\text{intrinsic}}=\;&\|\log I-\log R-\log S\|_1\\
+&+\lambda_R\|\nabla\log R\|_1\\
+&+\lambda_S\|\nabla\log S\|_2^2
+\end{align*}}
+\vspace{0.8em}
+{\scriptsize\textcolor{blue!60}{藍：凍結}\quad\textcolor{orange!80!black}{橘：訓練}}
+\end{columns}
+\end{frame}
+
+\begin{frame}{5. Progress Summary}
+\begin{columns}[T]
+\column{0.9\textwidth}
+\sect{Completed This Week}
+\begin{itemize}\setlength{\itemsep}{0.4em}
+\item 整理 SUN RGB-D 原始 RGB 影像，共 10,335 張，並檢查可讀取性。
+\item 建立 Hard Shading Score 與排序分組流程。
+\item 分出 Soft 5,000、Hard 5,000，另保留 335 張。
+\item 完成 NIID-Net $\hat S$ 的抽樣比較（一致率 64\%）。
+\end{itemize}
+\end{columns}
+\vspace{0.5em}
+\begin{block}{Takeaway}\footnotesize
+本週完成的是 Soft / Hard 的資料分組，尚無偵測結果；下一階段是自訓練去陰影網路與 YOLO 的端對端訓練。
+\end{block}
+\end{frame}
+\end{document}
