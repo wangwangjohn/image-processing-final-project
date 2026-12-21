@@ -19,7 +19,7 @@ and  metrics.csv / summary.json / overview.png  in --out.
 Usage (from this_year/):
   python visualize_decomp.py --weights runs/e5a/weights/best.pt --split val --n 16 --out runs/e5a/decomp
   python visualize_decomp.py --weights runs/e5b/weights/best.pt --no_official        # skip the official-model column
-Works for checkpoints of mode R, S and RGB+S (the baseline mode RGB has no decomposition).
+Works for checkpoints of mode R and RGB+S (the baseline mode RGB has no decomposition).
 """
 
 from __future__ import annotations
@@ -121,7 +121,7 @@ def pick_images(data_yaml: Path, split: str, n: int):
 
 def main():
     ap = argparse.ArgumentParser(description="Visualise and indirectly check the learned decomposition.")
-    ap.add_argument("--weights", required=True, help="best.pt / last.pt of a train_e2e.py run (mode R, S or RGB+S)")
+    ap.add_argument("--weights", required=True, help="best.pt / last.pt of a train_e2e.py run (mode R or RGB+S)")
     ap.add_argument("--data", default=str(DEFAULT_DATA))
     ap.add_argument("--split", default="val", choices=["train", "val", "test"])
     ap.add_argument("--n", type=int, default=16)

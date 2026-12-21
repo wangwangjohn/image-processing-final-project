@@ -48,7 +48,7 @@
 \textbf{研究問題}
 \begin{itemize}
 \item \textbf{RQ-A}：自行訓練的去陰影網路，能否讓偵測優於固定官方去陰影（E3）？
-\item \textbf{RQ-B}：輸出 $\hat R$（去陰影）、$\hat S$（陰影當特徵）或兩者並用，哪一種對偵測最有幫助？
+\item \textbf{RQ-B}：輸入 $\hat R$（去陰影）或 RGB+$\hat S$（陰影當特徵），哪一種對偵測最有幫助？
 \item \textbf{RQ-C}：$\mathcal L_{\text{intrinsic}}$ 在沒有真值的情況下，對端對端訓練的穩定性與結果有多大貢獻？
 \end{itemize}
 
@@ -68,7 +68,7 @@
 \node[pl,below=of in] (pre) {可微預處理\\resize（約 320$\times$240）、ImageNet 正規化};
 \node[fz,below=of pre] (nem) {NEM 法向量模組（SENet，官方權重）\\$\rightarrow$ 法向量 $N$、特徵 $x_{b1..b3}$};
 \node[tr,below=of nem] (iid) {\code{IID\_model}（\textbf{隨機初始化}）\\$\rightarrow$ 反射率 $\hat R$（線性 RGB）、光照 $L$};
-\node[pl,below=of iid] (bridge) {可微銜接層與模式選擇\\$\hat R$ / $\hat S$ / RGB+$\hat S$ $\rightarrow$ sRGB、resize 640};
+\node[pl,below=of iid] (bridge) {可微銜接層與模式選擇\\$\hat R$ / RGB+$\hat S$ $\rightarrow$ sRGB、resize 640};
 \node[tr,below=of bridge] (yolo) {YOLOv8n（COCO 預訓練）};
 \node[pl,below=of yolo] (out) {預測框 $\rightarrow$ $\mathcal L_{\text{det}}$（box + cls + dfl）};
 \foreach \a/\b in {in/pre,pre/nem,nem/iid,iid/bridge,bridge/yolo,yolo/out}{\draw[ar] (\a)--(\b);}
@@ -134,7 +134,6 @@ $\mathcal L_{\text{intrinsic}}$ & $\lVert\log I-\log R-\log S\rVert_1+\lambda_R\
 模式 & YOLO 輸入 & 做法\\
 \midrule
 \code{R}（去陰影） & $\hat R$，3 通道 & YOLO 不需修改\\
-\code{S}（僅陰影） & $\hat S$ 複製成 3 通道 & YOLO 不需修改，用來看陰影本身的資訊量\\
 \code{RGB+S}（陰影當特徵） & RGB 與 $\hat S$ 疊成 4 通道 & YOLO 第一層卷積改為 4 通道，\textbf{新增通道的權重初始化為 0}，其餘沿用預訓練權重：起點行為等同純 RGB，再逐步學會使用 $\hat S$\\
 \bottomrule
 \end{tabular}
@@ -152,7 +151,6 @@ E1 & RGB & 無 & $\mathcal L_{\text{det}}$ & 參考（0.490，不重跑）\\
 E3 & $\hat R$ & 官方，凍結 & $\mathcal L_{\text{det}}$ & 固定官方去陰影對照\\
 \textbf{E5-a} & $\hat R$ & \textbf{隨機，自訓練} & $\mathcal L_{\text{det}}+\mathcal L_{\text{intrinsic}}$ & \textbf{主實驗（去陰影）}\\
 \textbf{E5-b} & RGB+$\hat S$ & \textbf{隨機，自訓練} & $\mathcal L_{\text{det}}+\mathcal L_{\text{intrinsic}}$ & \textbf{主實驗（陰影當特徵）}\\
-E5-c & $\hat S$ & 隨機，自訓練 & 同上 & 陰影本身的資訊量\\
 \midrule
 A-1 & $\hat R$ & 隨機，自訓練 & 僅 $\mathcal L_{\text{det}}$ & 消融：$\mathcal L_{\text{intrinsic}}$ 的貢獻\\
 A-2 & $\hat R$ & 隨機，自訓練 & 同 E5-a，YOLO 不凍結 & 消融：warm-up 的必要性\\
@@ -193,7 +191,7 @@ $\hat R$、$\hat S$ 退化成任意特徵 & 以 $\mathcal L_{\text{intrinsic}}$ 
 \item 寫 \code{e2e\_loss.py}：$\mathcal L_{\text{intrinsic}}$（含線性空間轉換、clamp、均值正規化）。
 \item 驗證：梯度確實傳到 \code{IID\_model}（參數 \code{grad} 不為 None）；NEM 無梯度；\code{RGB+S} 模式在新通道權重為 0 時輸出等同純 RGB。
 \item 寫 \code{train\_e2e.py}：自訂迴圈、兩組學習率、YOLO warm-up 凍結與放開、評估、存檔。
-\item 依實驗表跑 E5-a、E5-b、E5-c，再跑消融 A-1 到 A-3。
+\item 依實驗表跑 E5-a、E5-b，再跑消融 A-1 到 A-3。
 \end{enumerate}
 
 \section{待確認}

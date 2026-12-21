@@ -12,7 +12,6 @@ e2e_model.py - End-to-end model: [frozen NEM] -> [trainable, randomly initialise
 
 Modes:  "RGB"    baseline: YOLO sees the plain RGB image; no NEM / IID_model at all (same data pipeline and loss otherwise)
         "R"      YOLO sees R_hat (3 ch)
-        "S"      YOLO sees S_hat copied to 3 ch
         "RGB+S"  YOLO sees [RGB, S_hat] (4 ch); first conv gets a 4th input channel initialised to 0
 
 Usage (from this_year/):  python e2e_check.py
@@ -34,7 +33,7 @@ ROOT = Path(__file__).resolve().parent.parent
 NIID_DIR = ROOT / "third_party" / "NIID-Net"
 DEFAULT_NIID_WEIGHTS = NIID_DIR / "pretrained_model" / "final.pth.tar"
 
-MODES = ("RGB", "R", "S", "RGB+S")
+MODES = ("RGB", "R", "RGB+S")
 
 
 def _import_niid():
@@ -158,11 +157,8 @@ class E2EModel(nn.Module):
             S = d["S"]
             S = S / S.amax(dim=(1, 2, 3), keepdim=True).clamp(min=1e-6)  # scale to 0..1
             S = F.interpolate(S, size=sz, mode="bilinear", align_corners=True)
-            if self.mode == "S":
-                out = S.expand(-1, 3, -1, -1)
-            else:  # RGB+S
-                rgb = F.interpolate(img_srgb, size=sz, mode="bilinear", align_corners=True)
-                out = torch.cat([rgb, S], dim=1)
+            rgb = F.interpolate(img_srgb, size=sz, mode="bilinear", align_corners=True)  # RGB+S
+            out = torch.cat([rgb, S], dim=1)
         return out
 
     def forward(self, img_srgb: torch.Tensor):
