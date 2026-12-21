@@ -1,26 +1,36 @@
+% !TeX program = xelatex
+% Format revision only: wording, formulae, data and slide order retained.
 \documentclass[aspectratio=169,10pt]{beamer}
-\usefonttheme{serif}
-\usepackage{xeCJK}
-\setmainfont{Times New Roman}
-\setsansfont{Times New Roman}
-\setCJKmainfont{MingLiU}
-\usepackage{amsmath,booktabs,tikz,graphicx,xcolor}
-\usetikzlibrary{arrows.meta,positioning,shapes.misc}
+\usetheme{default}
+\usecolortheme{default}
+\usepackage{fontspec,xeCJK}
+\usepackage{amsmath,amssymb,booktabs,tikz,graphicx,xcolor,array}
+\usetikzlibrary{arrows.meta,positioning,shapes.misc,calc}
+\IfFontExistsTF{Times New Roman}{\setmainfont{Times New Roman}\setsansfont{Times New Roman}}{\setmainfont{Liberation Serif}\setsansfont{Liberation Serif}}
+\IfFontExistsTF{Courier New}{\setmonofont{Courier New}}{\setmonofont{DejaVu Sans Mono}}
+\IfFontExistsTF{標楷體}{\setCJKmainfont[AutoFakeBold=2.5]{標楷體}\setCJKsansfont[AutoFakeBold=2.5]{標楷體}}{\IfFontExistsTF{AR PL KaitiM Big5}{\setCJKmainfont[AutoFakeBold=2.5]{AR PL KaitiM Big5}\setCJKsansfont[AutoFakeBold=2.5]{AR PL KaitiM Big5}}{\setCJKmainfont[AutoFakeBold=2.5]{Noto Serif CJK TC}\setCJKsansfont[AutoFakeBold=2.5]{Noto Serif CJK TC}}}
 \definecolor{navy}{HTML}{1B2A41}
-\definecolor{teal}{HTML}{15808F}
+\definecolor{teal}{HTML}{0E7C86}
 \definecolor{redk}{HTML}{A01818}
+\definecolor{softgray}{HTML}{F4F5F7}
 \setbeamertemplate{navigation symbols}{}
-\setbeamercolor{normal text}{fg=black}
+\setbeamercolor{normal text}{fg=black!85,bg=white}
 \setbeamercolor{structure}{fg=teal}
-\setbeamertemplate{itemize item}{\color{teal}$\bullet$}
-\setbeamerfont{frametitle}{series=\bfseries,size=\Large}
 \setbeamercolor{frametitle}{fg=navy}
-\setbeamertemplate{frametitle}{\vspace{0.6em}\hspace{0.3em}\usebeamercolor[fg]{frametitle}\usebeamerfont{frametitle}\insertframetitle\par\vspace{0.15em}\hspace{0.3em}{\color{teal}\rule{1.4cm}{1.2pt}}}
-\setbeamertemplate{footline}{\leavevmode\hspace{0.4cm}{\footnotesize\color{gray}Group 1\quad|\quad Indoor Object Detection + De-shading\hfill\insertframenumber\,/\,\inserttotalframenumber\hspace{0.4cm}}\vspace{0.3cm}}
-\setbeamersize{text margin left=0.6cm,text margin right=0.6cm}
+\setbeamercolor{block title}{fg=navy,bg=teal!12}
+\setbeamercolor{block body}{fg=black!83,bg=softgray}
+\setbeamertemplate{itemize item}{\color{teal}$\bullet$}
+\setbeamertemplate{enumerate item}{\color{teal}\insertenumlabel.}
+\setbeamerfont{frametitle}{series=\bfseries,size=\Large}
+\setbeamertemplate{frametitle}{\vspace{0.6em}\hspace{0.3em}\usebeamercolor[fg]{frametitle}\usebeamerfont{frametitle}\insertframetitle\par\vspace{0.15em}\hspace{0.3em}{\color{teal}\rule{1.4cm}{1.5pt}}}
+\setbeamertemplate{footline}{\leavevmode\hspace{0.55cm}{\footnotesize\color{gray}Group 1\quad|\quad Indoor Object Detection + De-shading\hfill\insertframenumber\,/\,\inserttotalframenumber\hspace{0.55cm}}\vspace{0.27cm}}
+\setbeamersize{text margin left=0.7cm,text margin right=0.7cm}
 \newcommand{\hl}[1]{{\color{redk}#1}}
 \newcommand{\sect}[1]{{\bfseries\color{navy}#1}\par\vspace{0.2em}}
-
+% Accept the original figure filenames; missing assets show neutral placeholders.
+\newcommand{\originalfigure}[2]{%
+\IfFileExists{#1}{\includegraphics[width=#2]{#1}}{%
+\fcolorbox{black!25}{black!3}{\begin{minipage}[c][3.5cm][c]{#2}\centering\footnotesize Missing image\\\texttt{\detokenize{#1}}\end{minipage}}}}
 \begin{document}
 
 \begin{frame}[plain]
@@ -101,7 +111,7 @@
 \end{tikzpicture}
 \end{frame}
 
-\begin{frame}{2. Grouping Method and Results}
+\begin{frame}{2. Grouping Method and Results}\vspace{-0.12cm}
 \begin{columns}[T]
 \column{0.53\textwidth}
 \sect{Weighted Hard Shading Score}
@@ -125,7 +135,7 @@ Total & 10,335\\\bottomrule
 \end{tabular}
 
 \vspace{0.4em}
-\includegraphics[width=0.62\textwidth]{fig/hist.png}
+\IfFileExists{fig/hist.png}{\includegraphics[width=0.62\textwidth]{fig/hist.png}}{\fcolorbox{black!25}{black!3}{\begin{minipage}[c][1.65cm][c]{0.62\textwidth}\centering\footnotesize Missing image\\\texttt{fig/hist.png}\end{minipage}}}
 \end{columns}
 \vspace{-0.3em}
 \begin{block}{Important Note}\scriptsize
@@ -135,13 +145,13 @@ Soft / Hard 是依 Score 排序建立的實驗分組，\textbf{並非}原生的�
 
 \begin{frame}{2. Samples: Soft Shading}
 \centering\vspace{0.1cm}
-\includegraphics[width=0.72\textwidth]{fig/gal_soft.png}\\[0.2em]
+\originalfigure{fig/gal_soft.png}{0.72\textwidth}\\[0.2em]
 {\footnotesize Soft Shading 組隨機抽樣 8 張（依分數排列）：光線均勻，明暗變化平緩。}
 \end{frame}
 
 \begin{frame}{2. Samples: Hard Shading}
 \centering\vspace{0.1cm}
-\includegraphics[width=0.72\textwidth]{fig/gal_hard.png}\\[0.2em]
+\originalfigure{fig/gal_hard.png}{0.72\textwidth}\\[0.2em]
 {\footnotesize Hard Shading 組隨機抽樣 8 張（依分數排列）：出現明顯陰影、窗光與強烈明暗對比。}
 \end{frame}
 
