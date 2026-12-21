@@ -1,0 +1,322 @@
+% !TeX program = xelatex
+% Group 1 - Digital Image Processing Final Project
+% Part II Progress Presentation (2026-12-22)
+% Self-contained: no external images are required.
+\documentclass[aspectratio=169,10pt]{beamer}
+\usetheme{default}
+\usecolortheme{default}
+\usepackage{xcolor}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs,array}
+\usepackage{fontspec}
+\usepackage{xeCJK}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc,fit,backgrounds}
+\usepackage{graphicx}
+\setbeamertemplate{navigation symbols}{}
+
+% Use the same fonts as last week's presentation where available.
+\IfFontExistsTF{Times New Roman}{\setmainfont{Times New Roman}\setsansfont{Times New Roman}}{\setmainfont{Liberation Serif}\setsansfont{Liberation Serif}}
+\IfFontExistsTF{Courier New}{\setmonofont{Courier New}}{\setmonofont{DejaVu Sans Mono}}
+\IfFontExistsTF{標楷體}{%
+  \setCJKmainfont[AutoFakeBold=2.5]{標楷體}%
+  \setCJKsansfont[AutoFakeBold=2.5]{標楷體}%
+}{%
+  \IfFontExistsTF{AR PL KaitiM Big5}{%
+    \setCJKmainfont[AutoFakeBold=2.5]{AR PL KaitiM Big5}%
+    \setCJKsansfont[AutoFakeBold=2.5]{AR PL KaitiM Big5}%
+  }{%
+    \setCJKmainfont[AutoFakeBold=2.5]{Noto Serif CJK TC}%
+    \setCJKsansfont[AutoFakeBold=2.5]{Noto Serif CJK TC}%
+  }%
+}
+
+\definecolor{ink}{HTML}{1B2A41}
+\definecolor{accent}{HTML}{0E7C86}
+\definecolor{softgray}{HTML}{F4F5F7}
+\definecolor{softblue}{HTML}{EAF5F5}
+\definecolor{softgreen}{HTML}{E7F2EA}
+\definecolor{softred}{HTML}{FBECEC}
+\definecolor{hardred}{HTML}{AE585A}
+\definecolor{reservedgray}{HTML}{E6E7EA}
+\definecolor{linegray}{HTML}{ABB5BA}
+\setbeamersize{text margin left=0.9cm,text margin right=0.9cm}
+\setbeamercolor{normal text}{fg=black!80,bg=white}
+\setbeamercolor{frametitle}{fg=ink}
+\setbeamercolor{title}{fg=ink}
+\setbeamercolor{item}{fg=accent}
+\setbeamercolor{itemize item}{fg=accent}
+\setbeamercolor{enumerate item}{fg=accent}
+\setbeamercolor{block title}{fg=accent,bg=white}
+\setbeamercolor{block body}{fg=black!80,bg=softgray}
+\setbeamerfont{frametitle}{size=\Large,series=\bfseries}
+\setbeamertemplate{itemize items}[circle]
+\setbeamertemplate{frametitle}{%
+  \vskip1.1ex
+  \hspace*{-0.2cm}{\usebeamerfont{frametitle}\usebeamercolor[fg]{frametitle}\insertframetitle}\par
+  \vskip0.5ex
+  \hspace*{-0.2cm}\textcolor{accent}{\rule{1.4cm}{1.8pt}}%
+}
+\setbeamertemplate{footline}{%
+  \hspace*{0.9cm}\textcolor{black!45}{\scriptsize Group 1\quad\textbar\quad Indoor Object Detection + De-shading}%
+  \hfill\textcolor{black!45}{\scriptsize\insertframenumber\,/\,\inserttotalframenumber}\hspace*{0.9cm}\vskip0.45cm}
+\setbeamertemplate{title page}{%
+  \vspace*{0.3cm}
+  \begin{flushleft}
+  {\huge\bfseries\color{ink}\inserttitle\par}
+  \vskip0.50em
+  {\large\color{accent}\insertsubtitle\par}
+  \vskip0.7em
+  \textcolor{accent}{\rule{2.2cm}{2.2pt}}\par
+  \vskip0.7em
+  {\small\color{black!80}\insertauthor\par}
+  \vskip0.4em
+  {\small\color{black!55}\insertinstitute\quad\textbar\quad\insertdate\par}
+  \end{flushleft}
+}
+
+\title{Improving Indoor Object Detection\\by Decomposing Soft Shading}
+\subtitle{期末專題口頭報告 Part II: Progress Report}
+\author{Group 1\\ 711583114 王端佑\\711583121 吳思賢\\711583105 葉易峻\\811576102 陳明達\\711382301 盧穎良}
+\institute{國立臺北大學}
+\date{2026 年 12 月 22 日}
+
+\tikzset{
+  flowbox/.style={draw=black!45,rounded corners=2pt,align=center,fill=black!3,minimum height=8mm,font=\small,inner sep=4pt},
+  flowaccent/.style={flowbox,draw=accent!70,fill=accent!10},
+  flowgreen/.style={flowbox,draw=accent!60,fill=softgreen},
+  flowhard/.style={flowbox,draw=hardred!65,fill=softred},
+  flowarr/.style={-{Latex[length=2.2mm]},thick,draw=ink!75},
+  flowdashed/.style={-{Latex[length=2mm]},thick,dashed,draw=ink!50}
+}
+% No hard-coded CJK monospaced font: MiKTeX/Windows may not provide it.
+% ASCII code and filenames use a system-available monospaced font.
+\newcommand{\keypoint}[1]{\textcolor{accent}{\bfseries #1}}
+\begin{document}
+
+% 1. Title ----------------------------------------------------
+\begin{frame}[plain]
+\titlepage
+\end{frame}
+
+% 2. Recap the original framework -----------------------------
+\begin{frame}{1. Recap: Project Goal and Workflow}
+\small
+\textbf{Goal:} 探討透過 Intrinsic Image Decomposition 分離光照資訊，是否能改善 Indoor Object Detection。\\[5pt]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm,>=Latex]
+  \node[anchor=west,font=\small\bfseries,text=ink] at (-5.95,2.08) {Way 1: De-shading as preprocessing};
+  \node[flowbox,minimum width=1.55cm] (w1in) at (-4.7,1.22) {RGB Image\\$I$};
+  \node[flowaccent,minimum width=2.15cm] (w1cnn) at (-1.85,1.22) {De-shading CNN};
+  \node[flowbox,minimum width=1.65cm] (w1r) at (0.80,1.22) {Reflectance\\$\hat R$};
+  \node[flowbox,minimum width=1.55cm] (w1y) at (3.25,1.22) {YOLO};
+  \node[flowbox,minimum width=1.55cm] (w1out) at (5.28,1.22) {Detections};
+  \draw[flowarr] (w1in)--(w1cnn); \draw[flowarr] (w1cnn)--(w1r);
+  \draw[flowarr] (w1r)--(w1y); \draw[flowarr] (w1y)--(w1out);
+  \draw[black!14] (-6,-0.01)--(6,-0.01);
+  \node[anchor=west,font=\small\bfseries,text=ink] at (-5.95,-0.33) {Way 2: Shading as an additional cue};
+  \node[flowbox,minimum width=1.55cm] (w2in) at (-4.7,-1.35) {RGB Image\\$I$};
+  \node[flowaccent,minimum width=2.15cm] (w2cnn) at (-1.85,-1.35) {Shading CNN};
+  \node[flowbox,minimum width=1.65cm] (w2s) at (0.80,-1.35) {Shading\\$\hat S$};
+  \node[flowaccent,circle,minimum size=0.7cm,inner sep=0pt] (fuse) at (2.38,-1.35) {$\oplus$};
+  \node[flowbox,minimum width=1.05cm] (w2y) at (4.02,-1.35) {YOLO};
+  \node[flowbox,minimum width=1.40cm] (w2out) at (5.52,-1.35) {Detections};
+  \draw[flowarr] (w2in)--(w2cnn); \draw[flowarr] (w2cnn)--(w2s);
+  \draw[flowarr] (w2s)--(fuse); \draw[flowarr] (fuse)--(w2y); \draw[flowarr] (w2y)--(w2out);
+  \draw[flowarr] (w2in.north) -- ++(0,0.28) -| node[pos=0.25,above,font=\scriptsize,fill=white,inner sep=1pt] {RGB} (fuse.north);
+\end{tikzpicture}
+\vspace{3pt}
+\begin{block}{Recap from Part I}
+\footnotesize 去年主要完成 Way 1；本組希望進一步比較 Reflectance、Shading 及 Fusion，並以 mAP 評估偵測效果。
+\end{block}
+\end{frame}
+
+% 3. Why grouping, recap prior progress ----------------------
+\begin{frame}{1. Recap: Why Group by Shading?}
+\begin{columns}[T]
+\column{0.51\textwidth}
+\textbf{Previous-week progress}
+\begin{itemize}\setlength\itemsep{6pt}
+  \item SUN RGB-D 轉換為 YOLO Format，選取 12 個物件類別。
+  \item E1 (RGB Baseline) 完成重現：Test mAP@0.5:0.95 = \keypoint{0.490}。
+  \item Part I 規劃 Ablation \#1：比較 Soft / Hard Shading 的分組效果。
+\end{itemize}
+\column{0.45\textwidth}
+\begin{block}{Question}
+如果將不同 Shading 特性的影像全部混在一起訓練，是否會影響 Detector 的表現？
+\end{block}
+\vspace{4pt}
+\begin{block}{This Week's Focus}
+\centering
+\large\bfseries SUN RGB-D Shading Classification
+\end{block}
+\end{columns}
+\vspace{7pt}
+\footnotesize \textcolor{black!60}{本週重點是建立資料分組；Soft/Hard 分組後的 YOLO 訓練及成效比較仍是下一步。}
+\end{frame}
+
+% 4. Full pipeline this week ---------------------------------
+\begin{frame}{2. This Week: Dataset Classification Pipeline}
+\centering
+\begin{tikzpicture}[scale=0.88,transform shape,x=1cm,y=1cm]
+  \node[flowbox,minimum width=4.05cm,minimum height=0.76cm] (src) at (0,2.38) {\textbf{SUNRGBD\_RGB}\\[-1pt]\scriptsize 10,335 original RGB images};
+  \node[flowaccent,minimum width=4.85cm,minimum height=0.72cm] (iid) at (0,1.16) {Intrinsic Image Decomposition\\[-1pt]\scriptsize $I=R\odot S$};
+  \node[flowbox,minimum width=2.55cm] (r) at (-2.33,0.04) {Reflectance Map $\hat R$};
+  \node[flowbox,minimum width=2.55cm] (s) at (2.33,0.04) {Shading Map $\hat S$};
+  \node[flowaccent,minimum width=5.65cm,minimum height=0.83cm] (score) at (0,-1.30) {\textbf{Hard Shading Score}\\[-1pt]$H=0.4F_g+0.4F_w+0.2F_e$};
+  \node[flowbox,minimum width=4.65cm,minimum height=0.55cm] (rank) at (0,-2.38) {Rank by score (low $\rightarrow$ high)};
+  \node[flowgreen,minimum width=2.25cm,minimum height=0.84cm] (soft) at (-3.75,-3.65) {\textbf{Soft}\\5,000 images};
+  \node[flowbox,minimum width=2.25cm,minimum height=0.84cm,fill=reservedgray] (mid) at (0,-3.65) {\textbf{Reserved}\\335 images};
+  \node[flowhard,minimum width=2.25cm,minimum height=0.84cm] (hard) at (3.75,-3.65) {\textbf{Hard}\\5,000 images};
+  \draw[flowarr] (src)--(iid);
+  \draw[flowarr] (iid.south) |- (r.north);
+  \draw[flowarr] (iid.south) |- (s.north);
+  \draw[flowarr] (r.south) |- (score.west);
+  \draw[flowarr] (s.south) |- (score.east);
+  \draw[flowarr] (score)--(rank);
+  \draw[flowarr] (rank.south) -- (mid.north);
+  \draw[flowarr] (rank.south) to[out=-90,in=90] (soft.north);
+  \draw[flowarr] (rank.south) to[out=-90,in=90] (hard.north);
+\end{tikzpicture}
+\end{frame}
+
+% 5. Scoring details and results ------------------------------
+\begin{frame}{2. Grouping Method and Results}
+\begin{columns}[T]
+\column{0.49\textwidth}
+\textbf{Score-based grouping}\\[3pt]
+\begin{block}{Weighted Hard Shading Score}
+\centering\large $H=0.4F_g+0.4F_w+0.2F_e$
+\end{block}
+\small
+\begin{enumerate}\setlength\itemsep{2pt}
+\item 計算每張影像的 Shading Score。
+\item 依照 $H$ 由小至大排序。
+\item 取最低 5,000 張為 Soft；最高 5,000 張為 Hard。
+\end{enumerate}
+\column{0.47\textwidth}
+\textbf{Classification Results}\\[5pt]
+\begin{tikzpicture}[x=1cm,y=1cm]
+\fill[accent!55] (0,0) rectangle (2.72,0.56);
+\fill[reservedgray] (2.72,0) rectangle (2.90,0.56);
+\fill[hardred!70] (2.90,0) rectangle (5.62,0.56);
+\node[above,font=\scriptsize,text=black!75] at (1.36,0.58) {Soft 48.4\%};
+\node[above,font=\scriptsize,text=black!75] at (4.26,0.58) {Hard 48.4\%};
+\node[below,font=\scriptsize,text=black!65] at (2.81,-0.02) {Reserved 3.2\%};
+\end{tikzpicture}\\[4pt]
+\centering
+\begin{tabular}{@{}lr@{}}
+\toprule
+\textbf{Group} & \textbf{Images} \\
+\midrule
+Soft (lowest scores) & 5,000 \\
+Hard (highest scores) & 5,000 \\
+Reserved (middle) & 335 \\
+\midrule
+Total & \textbf{10,335}\\
+\bottomrule
+\end{tabular}
+\end{columns}
+\vspace{-5pt}
+\begin{block}{Important Note}
+\footnotesize Soft / Hard 是依目前設計的 \textbf{Score 排序}建立的實驗分組，並非 SUN RGB-D 原生的陰影 GT；仍需抽樣視覺檢查其合理性。
+\end{block}
+\end{frame}
+
+% 6. Scripts -------------------------------------------------
+\begin{frame}{3. Implementation: Data Processing Scripts}
+\footnotesize
+\textbf{Three scripts used in this week's classification pipeline}\vspace{6pt}
+\setlength{\tabcolsep}{5pt}
+\renewcommand{\arraystretch}{1.7}
+\begin{tabular}{@{}p{5.7cm}p{3.4cm}p{3.1cm}@{}}
+\toprule
+\textbf{Script} & \textbf{Output} & \textbf{Function}\\
+\midrule
+\texttt{extract\_sunrgbd\_rgb.py} & \texttt{SUNRGBD\_RGB} & 擷取原始 RGB 影像\\
+\texttt{check\_sunrgbd.py} & \texttt{verification\_results} & 檢查影像數量與可讀取性\\
+\texttt{classify\_sunrgbd\_shading.py} & \texttt{output} & 執行影像分解及 Soft / Hard 分組\\
+\bottomrule
+\end{tabular}
+\renewcommand{\arraystretch}{1}
+\vspace{13pt}
+\begin{block}{What Was Completed}
+\small 我們從原始 RGB 資料建立了\textbf{完整的分組輸出流程}，包括資料擷取、檢查、陰影分數計算及影像分類。
+\end{block}
+\end{frame}
+
+% 7. Outputs -------------------------------------------------
+\begin{frame}{3. Generated Outputs and Research Usage}
+\small
+\setlength{\tabcolsep}{6pt}
+\renewcommand{\arraystretch}{1.38}
+\begin{tabular}{@{}p{5.25cm}p{7.0cm}@{}}
+\toprule
+\textbf{Output directory} & \textbf{Content and usage}\\
+\midrule
+\texttt{soft\_shading/images} & 原始 RGB；後續 Soft Shading YOLO 訓練\\
+\texttt{hard\_shading/images} & 原始 RGB；後續 Hard Shading YOLO 訓練\\
+\texttt{maps/shading} & Shading Maps；陰影特徵分析\\
+\texttt{maps/reflectance} & Reflectance Maps；De-shading 實驗\\
+\texttt{maps/reflectance\_float} & 浮點數 Reflectance；數值分析與影像重建\\
+\texttt{results} & 分類與統計資料；實驗驗證及報告\\
+\bottomrule
+\end{tabular}
+\renewcommand{\arraystretch}{1}
+\vspace{11pt}
+\begin{block}{Important Distinction}
+\footnotesize 分類後 Soft / Hard 的 \texttt{images} 仍是\textbf{原始 RGB}，不是 Shading Map。後續進行 YOLO 訓練時，須確認 Bounding Box Labels 與 Train/Val/Test Splits 的對應關係。
+\end{block}
+\end{frame}
+
+% 7. Experimental design after classification ----------------
+\begin{frame}{4. Planned Experiment: Mixed vs. Grouped Training}
+\small
+\textbf{Ablation \#1:} 比較混合資料與依 Shading 特性分組訓練，是否影響 YOLO 的偵測表現。\\[9pt]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \node[flowaccent,minimum width=3.05cm,minimum height=0.78cm] (mixed) at (-3.85,1.22) {Mixed RGB Dataset};
+  \node[flowgreen,minimum width=3.05cm,minimum height=0.78cm] (soft) at (0,1.22) {Soft RGB (5,000)};
+  \node[flowhard,minimum width=3.05cm,minimum height=0.78cm] (hard) at (3.85,1.22) {Hard RGB (5,000)};
+  \node[flowbox,minimum width=2.65cm] (ym) at (-3.85,-0.17) {YOLOv8n};
+  \node[flowbox,minimum width=2.65cm] (ys) at (0,-0.17) {YOLOv8n};
+  \node[flowbox,minimum width=2.65cm] (yh) at (3.85,-0.17) {YOLOv8n};
+  \node[flowbox,minimum width=2.65cm] (em) at (-3.85,-1.50) {Evaluation};
+  \node[flowbox,minimum width=2.65cm] (es) at (0,-1.50) {Evaluation};
+  \node[flowbox,minimum width=2.65cm] (eh) at (3.85,-1.50) {Evaluation};
+  \draw[flowarr] (mixed)--(ym);\draw[flowarr] (soft)--(ys);\draw[flowarr] (hard)--(yh);
+  \draw[flowarr] (ym)--(em);\draw[flowarr] (ys)--(es);\draw[flowarr] (yh)--(eh);
+\end{tikzpicture}
+\vspace{10pt}
+\begin{block}{Comparison Protocol (Next Step)}
+\footnotesize 保持相同的類別、YOLO 架構與 Hyperparameters，並維持適當的 Train/Val/Test 分離；以 mAP、Precision、Recall 及各類別 AP 分析。\textbf{本週尚未提供分組後的偵測結果。}
+\end{block}
+\end{frame}
+
+% 8. Summary and next steps ----------------------------------
+\begin{frame}{5. Progress Summary and Next Steps}
+\begin{columns}[T]
+\column{0.49\textwidth}
+\textbf{Completed This Week}
+\begin{itemize}\setlength\itemsep{8pt}
+\item 整理 SUN RGB-D 原始 RGB 影像，計 10,335 張。
+\item 透過 Intrinsic Image Decomposition 產生 Shading 與 Reflectance Maps。
+\item 建立 Hard Shading Score 與排序分組流程。
+\item 分出 Soft 5,000、Hard 5,000，另外保留 335 張。
+\end{itemize}
+\column{0.47\textwidth}
+\textbf{Next Steps}
+\begin{enumerate}\setlength\itemsep{8pt}
+\item 抽樣檢查 Soft / Hard 分組是否符合影像特性。
+\item 對照原有 YOLO Bounding Box Labels，確認可用影像及資料切分。
+\item 分別訓練及評估 Mixed、Soft、Hard 三組 YOLO 模型。
+\item 比較各組偵測指標，再進行 De-shading / Fusion 延伸實驗。
+\end{enumerate}
+\end{columns}
+\vspace{0pt}
+\begin{block}{Takeaway}
+\small 本週完成的是 \textbf{Ablation \#1 的資料分類準備工作}；下一階段將使用這些分組測試 Shading 特性與物件偵測效能之間的關係。
+\end{block}
+\end{frame}
+
+\end{document}
