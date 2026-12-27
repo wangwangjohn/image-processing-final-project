@@ -39,7 +39,7 @@ def intrinsic_loss(
     lambda_s: float = 0.1,
 ):
     """img_srgb: Bx3xHxW in [0,1]; R_lin: Bx3xHxW linear reflectance; S: Bx1xHxW shading intensity.
-    Returns (total, dict of the three terms) so each term can be logged separately."""
+    Returns (total, dict of the terms) so each term can be logged separately."""
     I_lin = srgb_to_linear(img_srgb)
     logI = torch.log(I_lin.clamp(min=EPS))
     logR = torch.log(R_lin.clamp(min=EPS))
@@ -54,4 +54,5 @@ def intrinsic_loss(
     reg_s = (sx ** 2).mean() + (sy ** 2).mean()
 
     total = data + lambda_r * reg_r + lambda_s * reg_s
-    return total, {"data": data.detach(), "reg_R": reg_r.detach(), "reg_S": reg_s.detach()}
+    parts = {"data": data.detach(), "reg_R": reg_r.detach(), "reg_S": reg_s.detach()}
+    return total, parts

@@ -2,6 +2,8 @@
 /archive/
 /dataset/
 /third_party/
+/upload/
+/hypersim_dataset_upload/
 
 # --- model weights and training outputs ---
 *.pt
