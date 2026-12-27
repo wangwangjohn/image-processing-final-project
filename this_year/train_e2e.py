@@ -267,7 +267,7 @@ def _reset_head(det_model, nc: int, names: dict):
     for branch in head.cv3:
         old = branch[-1]
         assert isinstance(old, nn.Conv2d), f"unexpected cls branch layer: {type(old)}"
-        branch[-1] = nn.Conv2d(old.in_channels, nc, 1)
+        branch[-1] = nn.Conv2d(old.in_channels, nc, 1).to(device=old.weight.device, dtype=old.weight.dtype)
     head.nc = nc
     head.no = nc + head.reg_max * 4
     head.bias_init()
