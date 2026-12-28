@@ -158,6 +158,7 @@ def build_argparser():
     p.add_argument("--workers", type=int, default=0)
     p.add_argument("--grad_clip", type=float, default=10.0)
     p.add_argument("--seed", type=int, default=42)
+    p.add_argument("--amp", action="store_true", help="use CUDA FP16 automatic mixed precision (saves ~45% VRAM)")
     p.add_argument("--no_test", action="store_true", help="skip the final test-split evaluation")
     return p
 
@@ -202,6 +203,9 @@ def main():
     with open(csv_path, "w", newline="") as f:
         csv.writer(f).writerow(cols)
 
+    use_amp = bool(args.amp and device.type == "cuda")
+    scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
+
     best, t0 = -1.0, time.time()
     for epoch in range(1, args.epochs + 1):
         frozen = epoch <= args.warmup_epochs
@@ -213,18 +217,24 @@ def main():
         for it, (imgs, batch) in enumerate(train_dl):
             imgs = imgs.to(device)
             batch = {k: v.to(device) for k, v in batch.items()}
-            preds, d = model(imgs)
-            l_det, _ = model.detection_loss(preds, batch)
-            l_det = l_det.sum() / imgs.shape[0]  # per-image mean (Ultralytics returns batch-scaled loss)
+            with torch.amp.autocast("cuda", enabled=use_amp):
+                preds, d = model(imgs)
+                l_det, _ = model.detection_loss(preds, batch)
+                l_det = l_det.sum() / imgs.shape[0]  # per-image mean (Ultralytics returns batch-scaled loss)
             if args.mode == "RGB":  # no decomposition -> no intrinsic loss
                 l_int, parts = l_det.new_zeros(()), {k: l_det.new_zeros(()) for k in ("data", "reg_R", "reg_S")}
             else:
-                l_int, parts = intrinsic_loss(d["x"], d["R_lin"], d["S"], args.lambda_r, args.lambda_s)
-            loss = l_det if (args.no_intrinsic or args.mode == "RGB") else l_det + args.beta * l_int
+                # Keep log-domain intrinsic loss in FP32 for numerical stability
+                l_int, parts = intrinsic_loss(
+                    d["x"].float(), d["R_lin"].float(), d["S"].float(), args.lambda_r, args.lambda_s
+                )
+            loss = l_det.float() if (args.no_intrinsic or args.mode == "RGB") else l_det.float() + args.beta * l_int
             opt.zero_grad(set_to_none=True)
-            loss.backward()
+            scaler.scale(loss).backward()
+            scaler.unscale_(opt)
             torch.nn.utils.clip_grad_norm_([p for g in opt.param_groups for p in g["params"]], args.grad_clip)
-            opt.step()
+            scaler.step(opt)
+            scaler.update()
             acc["det"] += float(l_det.detach()); acc["int"] += float(l_int.detach()); n += 1
             for k in ("data", "reg_R", "reg_S"):
                 acc[k] += float(parts[k])
