@@ -1,0 +1,22 @@
+{
+  "recon_err": 0.0917,
+  "corr_R_I": 0.9671,
+  "corr_S_I": 0.8464,
+  "std_logS": 0.3965,
+  "std_logR": 0.6445,
+  "invariance_c0.5": 0.3102,
+  "invariance_c0.7": 0.1772,
+  "off_recon_err": 0.4341,
+  "off_corr_R_I": 0.7045,
+  "off_corr_S_I": 0.7224,
+  "off_std_logS": 0.5619,
+  "off_std_logR": 0.3905,
+  "off_invariance_c0.5": 0.0515,
+  "off_invariance_c0.7": 0.0295,
+  "R_vs_official": 0.8195,
+  "n_images": 12,
+  "raw_image_invariance_baseline": {
+    "c0.5": 0.5,
+    "c0.7": 0.3
+  }
+}
