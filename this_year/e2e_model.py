@@ -12,7 +12,7 @@ e2e_model.py - End-to-end model: [frozen NEM] -> [trainable, randomly initialise
 
 Modes:  "RGB"    baseline: YOLO sees the plain RGB image; no NEM / IID_model at all (same data pipeline and loss otherwise)
         "R"      YOLO sees R_hat (3 ch)
-        "RGB+S"  YOLO sees [RGB, S_hat] (4 ch); first conv gets a 4th input channel initialised to 0
+        "RGB+S"  YOLO sees [RGB, S_hat] (4 ch); first conv gets a 4th input channel initialised to s_init * mean RGB weight (default 0)
 
 Usage (from this_year/):  python e2e_check.py
 """
@@ -44,9 +44,9 @@ def _import_niid():
     return NIIDNet
 
 
-def expand_first_conv(yolo_model: nn.Module, in_ch: int = 4) -> None:
-    """Make the first Conv of a DetectionModel accept `in_ch` channels. New channels start at weight 0, so the
-    network initially behaves exactly like the pretrained RGB model."""
+def expand_first_conv(yolo_model: nn.Module, in_ch: int = 4, s_init: float = 0.0) -> None:
+    """Make the first Conv of a DetectionModel accept `in_ch` channels. New channels start at
+    s_init * (mean of the pretrained RGB weights); s_init=0 behaves exactly like the pretrained RGB model."""
     first = yolo_model.model[0].conv
     if first.in_channels == in_ch:
         return
@@ -55,6 +55,7 @@ def expand_first_conv(yolo_model: nn.Module, in_ch: int = 4) -> None:
     with torch.no_grad():
         new.weight.zero_()
         new.weight[:, : first.in_channels] = first.weight
+        new.weight[:, first.in_channels :] = s_init * first.weight.mean(dim=1, keepdim=True)
         if first.bias is not None:
             new.bias.copy_(first.bias)
     yolo_model.model[0].conv = new
@@ -68,6 +69,7 @@ class E2EModel(nn.Module):
         niid_weights: str | Path = DEFAULT_NIID_WEIGHTS,
         nem_size: Tuple[int, int] = (320, 320),
         yolo_size: int = 640,
+        s_init: float = 0.0,
     ):
         super().__init__()
         assert mode in MODES, f"mode must be one of {MODES}"
@@ -96,7 +98,7 @@ class E2EModel(nn.Module):
 
         self.yolo = YOLO(yolo_weights).model
         if mode == "RGB+S":
-            expand_first_conv(self.yolo, 4)
+            expand_first_conv(self.yolo, 4, s_init)
         self.yolo.args = get_cfg(DEFAULT_CFG)  # loss hyper-parameters (box / cls / dfl gains)
         self._criterion = None
 

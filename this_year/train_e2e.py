@@ -10,6 +10,7 @@ Experiments (see plan Sec. 6), run from this_year/:
   RGB   python train_e2e.py --mode RGB   --name rgb_base   (baseline: same pipeline, plain RGB, no NIID-Net; compare E5-* with this)
   E5-a  python train_e2e.py --mode R     --name e5a
   E5-b  python train_e2e.py --mode RGB+S --name e5b
+  E5-b2 python train_e2e.py --mode RGB+S --s_init 1.0 --name e5b_s1   (S channel starts with a non-zero weight)
   A-1   python train_e2e.py --mode R --no_intrinsic --name a1
   A-2   python train_e2e.py --mode R --warmup_epochs 0 --name a2
 Quick smoke test on CPU:
@@ -150,6 +151,8 @@ def build_argparser():
     p.add_argument("--beta", type=float, default=1.0, help="outer weight of L_intrinsic")
     p.add_argument("--lambda_r", type=float, default=0.1)
     p.add_argument("--lambda_s", type=float, default=0.1)
+    p.add_argument("--s_init", type=float, default=0.0,
+                   help="RGB+S only: initial S-channel weight = s_init * mean RGB weight of the first conv (0 = original)")
     p.add_argument("--no_intrinsic", action="store_true", help="A-1: train with L_det only")
     p.add_argument("--fraction", type=float, default=1.0, help="fraction of train images (smoke tests)")
     p.add_argument("--val_fraction", type=float, default=1.0)
@@ -185,7 +188,7 @@ def main():
     if args.mode == "RGB" and args.warmup_epochs != 0:
         print("mode RGB has nothing but YOLO to train -> forcing --warmup_epochs 0")
         args.warmup_epochs = 0
-    model = E2EModel(mode=args.mode, yolo_size=args.imgsz).to(device)
+    model = E2EModel(mode=args.mode, yolo_size=args.imgsz, s_init=args.s_init).to(device)
     # COCO head has 80 classes; replace it with an nc-class head while keeping the pretrained backbone/neck
     if model.yolo.nc != nc:
         model.yolo = _reset_head(model.yolo, nc, names)
@@ -199,7 +202,7 @@ def main():
     (out_dir / "args.json").write_text(json.dumps(vars(args), indent=2), encoding="utf-8")
     csv_path = out_dir / "results.csv"
     cols = ["epoch", "yolo_frozen", "L_det", "L_intrinsic", "data", "reg_R", "reg_S",
-            "mAP50", "mAP50-95", "precision", "recall", "time_s"]
+            "mAP50", "mAP50-95", "precision", "recall", "time_s", "S_weight_ratio"]
     with open(csv_path, "w", newline="") as f:
         csv.writer(f).writerow(cols)
 
@@ -249,9 +252,9 @@ def main():
             csv.writer(f).writerow([epoch, int(frozen), f"{m['det']:.4f}", f"{m['int']:.4f}", f"{m['data']:.4f}",
                                     f"{m['reg_R']:.4f}", f"{m['reg_S']:.4f}", f"{res['mAP50']:.4f}",
                                     f"{res['mAP50-95']:.4f}", f"{res['precision']:.4f}", f"{res['recall']:.4f}",
-                                    f"{time.time() - t0:.0f}"])
+                                    f"{time.time() - t0:.0f}", f"{s_weight_ratio(model):.4f}"])
         print(f"== epoch {epoch}: L_det {m['det']:.3f} L_int {m['int']:.3f} | val mAP50 {res['mAP50']:.4f} "
-              f"mAP50-95 {res['mAP50-95']:.4f}", flush=True)
+              f"mAP50-95 {res['mAP50-95']:.4f} | S/RGB weight {s_weight_ratio(model):.4f}", flush=True)
         ckpt = {"state_dict": model.state_dict(), "mode": args.mode, "nc": nc, "names": names, "epoch": epoch,
                 "args": vars(args)}
         torch.save(ckpt, out_dir / "weights" / "last.pt")
@@ -268,6 +271,15 @@ def main():
         (out_dir / "metrics_test.json").write_text(json.dumps(res, indent=2), encoding="utf-8")
         print("TEST:", json.dumps({k: v for k, v in res.items() if k != "per_class_AP50-95"}))
     print("done ->", out_dir)
+
+
+def s_weight_ratio(model: E2EModel) -> float:
+    """L2 norm of the S-channel weights / mean L2 norm of the R, G, B channel weights in YOLO's first conv (0 if no S)."""
+    w = model.yolo.model[0].conv.weight.detach()
+    if w.shape[1] < 4:
+        return 0.0
+    n = w.pow(2).sum(dim=(0, 2, 3)).sqrt()
+    return float(n[3] / n[:3].mean())
 
 
 def _reset_head(det_model, nc: int, names: dict):
