@@ -1,0 +1,8 @@
+{
+  "conf_threshold": 0.25,
+  "num_predictions": 3107,
+  "mean_iou": 0.3004918396472931,
+  "median_iou": 0.0,
+  "pct_iou_ge_050": 31.670421628580627,
+  "pct_iou_ge_075": 25.136787898294173
+}
