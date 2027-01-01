@@ -1,0 +1,35 @@
+\documentclass[a4paper, 12pt]{article}
+
+\usepackage{report}
+\usepackage{tabularx}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{pdfpages}
+\usepackage{caption}
+\usepackage{amssymb}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
+
+\def\images{figs}
+\def\annotation#1{{\tiny (#1)}}
+\def\highlight#1{\underline{\textbf{#1}}}
+\def\red#1{{\color{red}#1}}
+\def\blue#1{{\color{blue}#1}}
+
+\input{title}
+
+\begin{document}
+\singlespace % 設定 1 倍行距
+\maketitle
+\input{introduction}
+\input{related-work}
+\input{method}
+\input{results}
+\input{conclusion}
+\input{references}
+
+\end{document}

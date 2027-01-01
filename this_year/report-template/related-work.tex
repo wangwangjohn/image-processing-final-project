@@ -1,0 +1,32 @@
+\section{Related Work}
+
+\subsection{Previous-year Project}
+去年的專題使用 SUN RGB-D~\cite{sunrgbd} 的 Kaggle 2D 版本，取最常見的 12 類，以 80/10/10 隨機切分。實驗包含兩組：E1 以 RGB 訓練與測試，E3 以預訓練 NIID-Net 產生的 $\hat R$ 訓練與測試。兩組的標註、切分與 YOLOv8n 設定都相同。
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{lcccc}
+\toprule
+Setting (test split) & Precision & Recall & mAP@0.5 & mAP@0.5:0.95 \\
+\midrule
+E1 RGB（去年） & 0.680 & 0.589 & 0.652 & 0.482 \\
+E1 RGB（本組重現） & 0.684 & 0.614 & 0.663 & 0.490 \\
+E3 $\hat R$（去年） & 0.663 & 0.545 & 0.602 & 0.431 \\
+\bottomrule
+\end{tabular}
+\caption{去年專題在 SUN RGB-D 上的結果，以及本組對 E1 的重現。}
+\label{tab:prev}
+\end{table}
+
+如表~\ref{tab:prev}，我們重現的 E1 與去年相差 0.008，可視為成功重現。去年 E3 的 12 個類別全部退步，以 sofa\_chair（$-0.107$）與 lamp（$-0.095$）最明顯，且漏檢增加。去年的報告推測，$\hat R$ 抹除了偵測器需要的對比與紋理，輸入分布也偏離 YOLO 的 RGB 預訓練資料。由於去年沒有訓練分解網路，也沒有反射率真值，這些推測無法進一步驗證，這正是今年要處理的部分。
+
+\subsection{Intrinsic Image Decomposition}
+Barrow 與 Tenenbaum~\cite{barrow} 提出由影像還原場景本質特性的問題。由單張影像求 $R$ 與 $S$ 是不適定的（ill-posed），同一張影像可由無限多組 $(R,S)$ 產生，因此需要先驗。Retinex 理論~\cite{retinex} 假設反射率的變化較銳利，光照的變化較平滑；SIRFS~\cite{sirfs} 則同時最佳化形狀、光照與反射率的先驗。MIT Intrinsic Images~\cite{mit} 提供了早期的評估基準。
+
+在深度學習方法中，Narihira 等人~\cite{direct} 以 CNN 直接迴歸 $R$ 與 $S$。由於真實影像難以取得稠密真值，IIW~\cite{iiw} 收集人工標註的相對反射率，SAW~\cite{saw} 標註平滑光照與陰影邊界，CGIntrinsics~\cite{cgi} 則改用物理渲染影像訓練。NIID-Net~\cite{niid} 針對室內場景，利用表面法向量區分材質邊緣與光照變化，是去年與今年共同採用的分解網路。
+
+\subsection{Object Detection and Task-driven Preprocessing}
+YOLO~\cite{yolo} 以單次前向傳遞同時預測類別與邊界框，本專題採用後續的 YOLOv8n~\cite{yolov8}。Michaelis 等人~\cite{robust} 指出，影像品質變化會明顯降低偵測器的表現。針對這類問題，Image-Adaptive YOLO~\cite{iayolo} 將可微的影像處理模組與偵測器聯合訓練，讓前處理直接為偵測服務。本專題採用相同的概念，但把前處理換成具有物理意義的本質影像分解。
+
+\subsection{Synthetic Indoor Data}
+Hypersim~\cite{hypersim} 是以物理渲染產生的室內資料集，提供逐像素的語意標註、漫射反射率與漫射光照。因此我們能直接用光照真值區分陰影類型，也能用反射率真值作為偵測器的輸入。這些在 SUN RGB-D 上都做不到。

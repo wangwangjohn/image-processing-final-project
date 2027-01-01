@@ -1,0 +1,197 @@
+\section{Results}
+
+\subsection{Datasets}
+我們從 Hypersim 的 457 個場景中，保留含 1 至 8 個前景物件的影像，並取最常見的 12 類：chair, lamp, window, table, cabinet, pillow, blinds, sofa, door, counter, books, picture，共 23,156 張。切分以場景為單位（訓練 365、驗證 46、測試 46 個場景），同一場景不會跨越不同切分。
+
+Soft 與 Hard 的分組使用光照真值。將光照圖轉為亮度 $Y_S$ 並縮放至 $256\times192$ 後，計算
+\begin{equation}
+h=\mathrm{P}_{98}\Big(\big\|\nabla\log(Y_S+0.05)\big\|_2\Big),
+\end{equation}
+其中 $\mathrm P_{98}$ 為第 98 百分位數。硬陰影的邊界會使 $h$ 變大。在每個切分內依 $h$ 排序，取最低與最高的部分作為 Soft 與 Hard，中間 1,156 張不使用。由於 $h$ 只由光照真值計算，不會受到物體紋理影響。
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{lrrrrc}
+\toprule
+Dataset & Train & Val & Test & Total & $h$ (train) \\
+\midrule
+Hypersim Soft & 8,800 & 1,100 & 1,100 & 11,000 & $\le 0.4239$ \\
+Hypersim Hard & 8,800 & 1,100 & 1,100 & 11,000 & $\ge 0.4478$ \\
+Reserved（未使用） & 621 & 491 & 44 & 1,156 & 0.4239--0.4478 \\
+\bottomrule
+\end{tabular}
+\caption{實驗資料集。}
+\label{tab:data}
+\end{table}
+
+\subsection{Evaluation Metrics and Settings}
+偵測表現使用 Precision、Recall、mAP@0.5 與 mAP@0.5:0.95。最後一項是 IoU 門檻由 0.5 至 0.95 的平均，為主要指標。計算 mAP 時信心度門檻為 0.001，NMS IoU 為 0.7。除了沒有留下評估設定的離線 $\hat R$，所有模型都以驗證集 mAP@0.5:0.95 最高的權重在測試集評估一次。
+
+分解品質使用以下指標，由測試集取 12 張影像計算：
+\begin{itemize}[nosep]
+\item 重建誤差：$|\log I-\log\hat R-\log\hat S|$ 的平均，越低越好。
+\item $\mathrm{corr}(\hat R,I)$：兩者亮度的相關係數，越接近 1 表示 $\hat R$ 越像原圖。
+\item $\mathrm{std}(\log\hat S)$：越接近 0 表示 $\hat S$ 越平坦。
+\item 光照不變性：$\mathrm{mean}|\hat R(0.5I)-\hat R(I)|/\mathrm{mean}|\hat R(I)|$。理想的反射率不隨亮度改變，應接近 0；若直接輸出原圖則為 0.5。
+\end{itemize}
+
+除了離線 $\hat R$，所有實驗都使用 AdamW、學習率 $10^{-4}$、影像大小 640、隨機種子 42，資料增強只有水平翻轉。其餘設定列於表~\ref{tab:setting}。
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{llcccc}
+\toprule
+Dataset & Input & Epochs & Batch & Warm-up & Best epoch \\
+\midrule
+Soft / Hard & RGB baseline & 30 & 8 & -- & 10 / 10 \\
+Soft / Hard & Offline $\hat R$ & 30 & -- & -- & -- \\
+Soft & GT $R$ & 30 & 16 & -- & 14 \\
+Hard & End-to-end $\hat R$ & 30 & 8 & 5 & 11 \\
+Soft / Hard & RGB+$\hat S$, $s_0=0$ & 30 & 8 & 5 & 12 / 10 \\
+Soft / Hard & RGB+$\hat S$, $s_0=1$ & 20 & 8 & 5 & 10 / 19 \\
+\bottomrule
+\end{tabular}
+\caption{各實驗的訓練設定，-- 表示不適用或沒有紀錄。Offline $\hat R$ 沿用去年 E3 的做法，以官方預訓練的 NIID-Net 推論出 $\hat R$，再用來訓練與測試 YOLOv8n。GT $R$ 直接以 Hypersim 的反射率真值訓練與測試 YOLOv8n，不使用 NIID-Net，用來觀察不受分解誤差影響時的表現。$s_0=0$ 的實驗使用加入 $s_0$ 參數之前的程式，該版本固定以 0 初始化。}
+\label{tab:setting}
+\end{table}
+
+\subsection{Quantitative Results}
+\begin{table}[H]
+\centering\small
+\begin{tabular}{llccccc}
+\toprule
+Dataset & Input & Precision & Recall & mAP@0.5 & mAP@0.5:0.95 & $\Delta$ \\
+\midrule
+Soft & RGB baseline & 0.321 & 0.333 & 0.254 & 0.177 & -- \\
+ & Offline $\hat R$ & -- & -- & 0.235 & 0.168 & $-0.009$ \\
+ & GT $R$ & 0.359 & 0.317 & 0.259 & 0.192 & $+0.015$ \\
+ & RGB+$\hat S$, $s_0=0$ & \textbf{0.374} & \textbf{0.346} & \textbf{0.294} & \textbf{0.206} & $+0.029$ \\
+ & RGB+$\hat S$, $s_0=1$ & 0.309 & 0.334 & 0.250 & 0.177 & $+0.000$ \\
+\midrule
+Hard & RGB baseline & \textbf{0.372} & 0.284 & \textbf{0.243} & \textbf{0.165} & -- \\
+ & Offline $\hat R$ & -- & -- & 0.196 & 0.126 & $-0.039$ \\
+ & End-to-end $\hat R$ & 0.288 & 0.282 & 0.216 & 0.155 & $-0.010$ \\
+ & RGB+$\hat S$, $s_0=0$ & 0.287 & 0.288 & 0.223 & 0.156 & $-0.009$ \\
+ & RGB+$\hat S$, $s_0=1$ & 0.339 & \textbf{0.303} & 0.232 & 0.163 & $-0.002$ \\
+\bottomrule
+\end{tabular}
+\caption{測試集結果。$\Delta$ 為 mAP@0.5:0.95 與同資料集 RGB baseline 的差。Offline $\hat R$ 的 mAP 由各類別 AP（三位小數）平均而得，沒有 Precision 與 Recall 的紀錄。}
+\label{tab:main}
+\end{table}
+
+\textbf{Hard shading.} 表~\ref{tab:main} 中，沒有任何一種分解輸入的 mAP 超過 RGB baseline。離線 $\hat R$ 最低，與去年 E3 的趨勢一致；端對端 $\hat R$ 有所改善，但仍低於 baseline。RGB+$\hat S$（$s_0=1$）最接近 baseline，Recall 提高 0.019，但 Precision 降低 0.033。
+
+\textbf{Soft shading.} RGB+$\hat S$（$s_0=0$）最高，比 baseline 多 0.029；$s_0=1$ 則與 baseline 相同，離線 $\hat R$ 低 0.009。GT $R$ 比 baseline 高 0.015，表示反射率在沒有分解誤差時可能有助於偵測。
+
+\textbf{Soft vs.\ Hard.} RGB baseline 在 Hard 上的 Recall 低 0.049，mAP@0.5:0.95 低 0.011。這與硬陰影增加漏檢的假設相符，但兩組的場景與類別分布不同，不能把差距全部歸因於陰影。
+
+\textbf{Reliability.} 每組設定只訓練一次，結果的排序並不穩定。以下比較不含離線 $\hat R$。在 Soft 上，RGB+$\hat S$（$s_0=0$）的測試 mAP@0.5:0.95 最高，最佳驗證值 0.197 卻是四組最低；在 Hard 上，同一設定的最佳驗證值 0.207 為四組最高，測試值卻低於 baseline。因此 Soft 上 0.029 的增幅不足以證明 $\hat S$ 有效，需要以多個隨機種子確認。
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.95\linewidth]{\images/val_curves.pdf}
+\caption{驗證集 mAP@0.5:0.95。RGB baseline 只標示第 10（最佳）與第 30 個 epoch。$s_0$ 為 $S$ 通道的初始權重倍率。}
+\label{fig:curves}
+\end{figure}
+
+\textbf{Training behavior.} 圖~\ref{fig:curves} 顯示，多數模型在第 10 至 14 個 epoch 達到最佳值，之後下降，但訓練的 $\mathcal L_{\mathrm{det}}$ 持續降低，屬於過擬合。例如 Hard RGB+$\hat S$（$s_0=0$）的驗證值由 0.207 降至 0.155。可能的原因是同一場景的影格相似度高、資料增強較少，且學習率固定。
+
+\begin{table}[H]
+\centering\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{l ccccc ccccc}
+\toprule
+ & \multicolumn{5}{c}{Soft} & \multicolumn{5}{c}{Hard} \\
+\cmidrule(lr){2-6}\cmidrule(lr){7-11}
+Class & RGB & Off. & GT $R$ & $s_0{=}0$ & $s_0{=}1$ & RGB & Off. & E2E & $s_0{=}0$ & $s_0{=}1$ \\
+\midrule
+chair & 0.344 & 0.350 & 0.399 & 0.402 & \textbf{0.412} & 0.249 & 0.189 & 0.258 & \textbf{0.321} & 0.288 \\
+table & 0.200 & 0.122 & \textbf{0.242} & 0.176 & 0.211 & 0.100 & \textbf{0.111} & 0.075 & 0.079 & 0.101 \\
+cabinet & 0.143 & 0.056 & 0.146 & 0.113 & \textbf{0.155} & 0.079 & 0.080 & 0.043 & 0.057 & \textbf{0.090} \\
+picture & 0.371 & \textbf{0.403} & 0.371 & 0.311 & 0.368 & 0.305 & 0.249 & 0.396 & \textbf{0.397} & 0.221 \\
+door & 0.046 & \textbf{0.224} & 0.182 & 0.153 & 0.059 & 0.003 & 0.003 & 0.003 & \textbf{0.004} & 0.003 \\
+sofa & 0.312 & 0.328 & 0.150 & \textbf{0.428} & 0.343 & \textbf{0.279} & 0.216 & 0.267 & 0.201 & 0.276 \\
+books & 0.038 & 0.028 & \textbf{0.086} & 0.066 & 0.041 & 0.029 & 0.006 & \textbf{0.049} & 0.035 & 0.038 \\
+blinds & 0.050 & 0.038 & 0.034 & \textbf{0.084} & 0.023 & \textbf{0.045} & 0.025 & 0.027 & 0.028 & 0.028 \\
+counter & \textbf{0.244} & 0.166 & 0.164 & 0.230 & 0.096 & 0.242 & 0.121 & 0.159 & 0.135 & \textbf{0.282} \\
+lamp & 0.163 & 0.119 & \textbf{0.274} & 0.230 & 0.163 & 0.207 & 0.088 & 0.106 & \textbf{0.209} & 0.194 \\
+window & 0.065 & \textbf{0.102} & 0.065 & 0.072 & 0.068 & 0.115 & \textbf{0.165} & 0.097 & 0.083 & 0.103 \\
+pillow & 0.143 & 0.074 & 0.190 & \textbf{0.209} & 0.183 & 0.328 & 0.261 & \textbf{0.376} & 0.320 & 0.329 \\
+\midrule
+mean & 0.177 & 0.168 & 0.192 & \textbf{0.206} & 0.177 & \textbf{0.165} & 0.126 & 0.155 & 0.156 & 0.163 \\
+\bottomrule
+\end{tabular}
+\caption{各類別測試 AP@0.5:0.95。Off.\ 為離線 $\hat R$，E2E 為端對端 $\hat R$，$s_0$ 欄為 RGB+$\hat S$，粗體為同資料集最高值。}
+\label{tab:class}
+\end{table}
+
+\textbf{Per-class analysis.} 表~\ref{tab:class} 中，各類別的變化方向並不一致。Soft 的 GT $R$ 在 door（$+0.136$）與 lamp（$+0.111$）進步，在 sofa（$-0.162$）與 counter（$-0.080$）退步。Hard 的 $\hat R$ 在 lamp 退步 0.101，在 picture 進步 0.091。books、blinds 以及 Hard 的 door 在所有設定下都低於 0.09，拉低了整體 mAP。
+
+\subsection{Offline vs.\ End-to-end Decomposition}
+這項比較直接對應去年專題的主要問題：去陰影網路不隨偵測器訓練。在 Hard 上，兩者都只以 $\hat R$ 作為偵測器輸入，端對端訓練的 mAP@0.5 由 0.196 升至 0.216（$+0.020$），mAP@0.5:0.95 由 0.126 升至 0.155（$+0.029$），與 RGB baseline 的差距由 0.039 縮小至 0.010。進步較多的類別是 picture（$+0.147$）、pillow（$+0.115$）與 chair（$+0.069$），退步的則有 window（$-0.068$）、cabinet（$-0.037$）與 table（$-0.036$）。
+
+不過，這不代表端對端模型更會去除陰影。由下文表~\ref{tab:decomp} 可知，官方 NIID-Net 去除的光照較多，端對端的 $\hat R$ 則與原圖非常接近（相關係數 0.967）。因此較合理的解釋是，端對端訓練保留了偵測器需要的對比與紋理，減少了離線去陰影造成的資訊流失。此外，離線實驗除了訓練 30 個 epoch 外，沒有留下完整的訓練設定，而且兩者都只訓練一次，差距中可能包含訓練設定與隨機性的影響。
+
+\subsection{Ablation: Initial Weight of the S Channel}
+比較表~\ref{tab:main} 的 $s_0=0$ 與 $s_0=1$，Hard 由 0.156 升至 0.163，Soft 由 0.206 降至 0.177，方向相反，因此看不出一致的效果。$s_0=1$ 的訓練過程中，$S$ 通道與 RGB 通道的權重大小比值在 Soft 由 0.875 變為 0.862，在 Hard 變為 0.854，表示該通道沒有被關閉。不過權重存在不代表 $\hat S$ 提供了有用的資訊，下一節會說明此時的 $\hat S$ 幾乎是平坦的。此外，兩種設定的訓練長度不同（30 與 20 個 epoch），並非完全對等的比較。
+
+\subsection{Decomposition Quality}
+\begin{table}[H]
+\centering\small
+\begin{tabular}{llcccc}
+\toprule
+Dataset & Model & 重建誤差 & $\mathrm{corr}(\hat R,I)$ & $\mathrm{std}(\log\hat S)$ & 光照不變性 \\
+\midrule
+Hard & Ours, mode R & 0.092 & 0.967 & 0.397 & 0.310 \\
+Hard & Ours, RGB+S ($s_0=1$) & 0.050 & 0.982 & 0.161 & 0.497 \\
+Hard & Official NIID-Net & 0.434 & 0.705 & 0.562 & 0.052 \\
+\midrule
+Soft & Ours, RGB+S ($s_0=1$) & 0.088 & 0.976 & 0.161 & 0.484 \\
+Soft & Official NIID-Net & 0.349 & 0.593 & 0.534 & 0.043 \\
+\bottomrule
+\end{tabular}
+\caption{分解品質（各 12 張測試影像的平均）。光照不變性以 0.5 為直接輸出原圖的參考值，越低越好。}
+\label{tab:decomp}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{\images/decomp.jpg}
+\caption{Hard 測試影像的分解結果。mode R 仍保留部分明暗，RGB+S 的 $\hat R$ 幾乎與輸入相同，$\hat S$ 則接近平坦；官方 NIID-Net 去除的光照最多，但也失去較多對比。}
+\label{fig:decomp}
+\end{figure}
+
+表~\ref{tab:decomp} 與圖~\ref{fig:decomp} 顯示，我們訓練的分解網路重建誤差很低，卻沒有真正分離光照。RGB+S 模式的光照不變性為 0.497 與 0.484，幾乎等於直接輸出原圖的 0.5。mode R 改善至 0.310，但仍遠高於官方模型的 0.052。
+
+這可由式~(\ref{eq:intrinsic}) 解釋。若 $\hat R=I$ 且 $\hat S=1$，資料項與 $\mathrm{reg}_S$ 都為 0，loss 只剩 $\lambda_R\|\nabla\log I\|_1$。訓練結束時 $\mathrm{reg}_R$ 在 Hard 約為 0.24，由於 $\hat R$ 與 $I$ 非常接近，以此估計退化解的 loss 約為 0.024，低於實際訓練到的 0.10。換言之，目前的 loss 本身就偏好不做分解。在 RGB+S 模式中，$\hat R$ 不會輸入 YOLO，偵測 loss 也無法直接約束 $\hat R$，因此退化更明顯。
+
+圖~\ref{fig:decomp} 中 RGB+S 的 $\hat S$ 整體偏暗，部分影像的上緣有局部亮帶。由於 $\hat S$ 是除以最大值來正規化，少數極亮的像素會壓縮其餘區域的對比，使 $\hat S$ 能提供的資訊更少。
+
+\subsection{Qualitative Detection Results}
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.84\linewidth]{\images/qual_hard.jpg}
+\caption{Hard 測試影像的偵測結果（信心度 $\ge0.25$）。綠框為標註，紅框為預測，兩種模型的預測都畫在原始 RGB 上。}
+\label{fig:qualhard}
+\end{figure}
+
+圖~\ref{fig:qualhard} 前三列是 RGB+$\hat S$ 較好的例子。第一列中，$\hat R$ 模型在椅子上多預測了 lamp，並把桌子誤判為 cabinet；第二列中，$\hat R$ 模型漏掉吊燈；第三列中，$\hat R$ 模型把畫作判為 window，書架判為 cabinet，RGB+$\hat S$ 則正確辨識畫作。第四列兩者都漏掉大型吊燈與椅子，顯示外觀少見或背景複雜的物體仍難以偵測。
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.84\linewidth]{\images/qual_soft.jpg}
+\caption{Soft 測試影像的偵測結果。左、中欄的底圖為反射率真值，右欄為 RGB。}
+\label{fig:qualsoft}
+\end{figure}
+
+圖~\ref{fig:qualsoft} 說明了反射率真值的限制。Hypersim 提供的是漫射反射率，玻璃、金屬與發光表面在其中常呈現黑色，因此畫作內容、百葉窗與窗外景象都會消失。第一列中，GT $R$ 仍能由外框找到畫作，但漏掉顏色相近且重疊的枕頭，RGB+$\hat S$ 則找到較多枕頭。第二列中，GT $R$ 正確找到椅子，RGB+$\hat S$ 卻漏掉它。第三列兩者都把 counter 誤判為 chair。可見去除光照有得有失：陰影干擾減少了，但立體感與非漫射表面的線索也跟著消失。以上例子為人工挑選，只用來說明錯誤類型。
+
+\subsection{Limitations}
+\begin{itemize}[nosep]
+\item 每組設定只有一個隨機種子，且驗證與測試的排序不一致，0.01 至 0.03 的差距可能來自隨機波動。
+\item epoch 數、batch size 與驗證頻率未完全統一，baseline 與 $s_0=0$ 每 2 個 epoch 驗證一次，其他實驗則每個 epoch 驗證。
+\item 離線 $\hat R$ 缺少完整的訓練設定以及 Precision、Recall，與端對端 $\hat R$ 的比較並不嚴格。
+\item 缺少 Soft 的端對端 $\hat R$ 與 Hard 的 GT $R$ 實驗，RQ3 無法完整回答。
+\item 分解品質只用 12 張影像評估，也尚未與 Hypersim 的 $R$、$S$ 真值直接比較；$s_0=0$ 的模型沒有進行分解分析。
+\item 所有今年的主要實驗都使用合成影像，結論未必適用於真實影像，也不能與去年 SUN RGB-D 的 mAP 直接比較。
+\end{itemize}

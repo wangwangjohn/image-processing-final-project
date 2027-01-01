@@ -1,0 +1,25 @@
+\section{Conclusion}
+
+本專題將去年「離線去陰影，再訓練偵測器」的流程，改為 NIID-Net 與 YOLOv8n 的端對端訓練，並在依光照真值分組的 Hypersim 資料集上比較不同輸入。針對三個研究問題，結論如下：
+\begin{itemize}[nosep]
+\item RQ1：在 Hard 上，端對端 $\hat R$ 的 mAP@0.5:0.95 比離線 $\hat R$ 高 0.029（0.155 與 0.126），但端對端訓練仍沒有穩定優於 RGB。Hard 上三種端對端設定的 mAP@0.5:0.95 都低於 baseline；Soft 上的最佳結果高出 0.029，但只有單次訓練，且驗證集上沒有相同的優勢。
+\item RQ2：在有直接比較的 Hard 上，RGB+$\hat S$ 的 mAP@0.5:0.95 比單獨使用端對端 $\hat R$ 高 0.001（$s_0=0$）與 0.008（$s_0=1$），差距很小。保留 RGB 是較安全的做法，但這不代表 $\hat S$ 本身有貢獻。
+\item RQ3：RGB baseline 在 Hard 上的 Recall 較低。分解輸入只在 Soft 上出現進步，但實驗組合不完整，尚不能判斷原因是否為陰影類型。
+\end{itemize}
+
+最重要的發現是，主要瓶頸可能在分解品質。自監督 loss 允許 $\hat R\approx I$ 且 $\hat S$ 接近常數的退化解，模型也確實往這個方向收斂，因此偵測器並未真正得到去除光照的輸入。反射率真值在 Soft 上比 RGB 高 0.015，顯示這個方向仍有探索的空間，但漫射反射率也會遺失玻璃、金屬與立體形狀的線索。
+
+未來工作依優先順序為：
+\begin{enumerate}[nosep]
+\item 補齊 Soft 的端對端 $\hat R$ 與 Hard 的 GT $R$，並加入 RGB+GT $S$，以確認陰影資訊本身的價值。
+\item 加入影像的 shadow map $M$，標示投射陰影的區域，如圖~\ref{fig:shadow}。$\hat S$ 同時包含柔和的明暗變化與投射陰影，而 $\mathrm{reg}_S$ 又要求它平滑，因此不易表現硬陰影；$M$ 可以補足這項資訊。用法有兩種：一是將 $M$ 作為額外通道，以 RGB+$M$ 或 RGB+$\hat S$+$M$ 輸入偵測器；二是用 $M$ 調整 $\mathcal L_{\mathrm{intrinsic}}$，在陰影邊界放寬 $\hat S$ 的平滑限制，並加重 $\hat R$ 的梯度懲罰，引導陰影進入 $\hat S$ 而不是留在 $\hat R$。在 Hypersim 上可由光照真值取門檻產生近似的 $M$，但這種做法無法區分投射陰影與原本就較暗的表面，仍需改進；真實影像則需另外使用陰影偵測模型。這項實驗應優先在 Hard 資料集上進行。
+\item 以百分位數取代最大值來正規化 $\hat S$，並嘗試在特徵層融合。
+\item 加入學習率衰減與更多資料增強以減少過擬合，最後在 SUN RGB-D 上驗證對真實影像的效果。
+\end{enumerate}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.62\linewidth]{\images/shadow_map.jpg}
+\caption{由 Hypersim Hard 測試影像的光照真值產生的近似 shadow map，僅為未來工作的示意，未用於本報告的實驗。對每張影像的 $\log(Y_S+0.05)$ 以 Otsu 法取門檻，白色為光照較暗的區域，灰色為窗戶等光照值接近 0 的無效區域。前兩列標出了椅子與桌子下方的陰影；第三列將黑色櫃檯誤判為陰影，顯示只用光照強度並不足夠。}
+\label{fig:shadow}
+\end{figure}

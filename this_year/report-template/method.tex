@@ -1,0 +1,88 @@
+\section{Method}
+
+\subsection{Problem Formulation}
+對像素 $x$，影像形成模型為
+\begin{equation}
+I(x)=R(x)\,S(x),\qquad \log I(x)=\log R(x)+\log S(x),
+\end{equation}
+其中 $I,R\in\mathbb R^3$ 為線性 RGB 空間的影像與反射率，$S\in\mathbb R$ 為單通道光照強度。給定影像 $I$ 與偵測標註 $y$，我們以分解網路 $g_\theta$ 得到 $(\hat R,\hat S)=g_\theta(I)$，經銜接層 $b_m$ 依模式 $m$ 組成輸入，再交給偵測器 $f_\phi$，並同時最佳化兩者：
+\begin{equation}
+\min_{\theta,\phi}\;\mathbb E_{(I,y)}\Big[\mathcal L_{\mathrm{det}}\big(f_\phi(b_m(I,\hat R,\hat S)),\,y\big)+\beta\,\mathcal L_{\mathrm{intrinsic}}(I,\hat R,\hat S)\Big].
+\label{eq:total}
+\end{equation}
+
+\subsection{Model Architecture}
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[font=\small,>=Latex,node distance=5mm,
+ b/.style={draw,rounded corners=2pt,align=center,minimum width=92mm,minimum height=9mm,inner sep=3pt},
+ n/.style={align=left,text width=52mm,font=\footnotesize}]
+\node[b] (a) {RGB image $I$, resized to $320\times320$};
+\node[b,fill=blue!10,below=of a] (c) {NEM（官方預訓練權重，凍結）\\$\rightarrow$ normal $N$, features $x_{b1},x_{b2},x_{b3}$};
+\node[b,fill=orange!20,below=of c] (d) {IID\_model（隨機初始化，訓練）\\$\rightarrow$ $\log\hat R$, lighting $L$};
+\node[b,below=of d] (e) {$\hat R=\exp(\log\hat R)$,\quad $\hat S=\mathrm{relu}(N\cdot L)$};
+\node[b,below=of e] (f) {可微銜接層：$\hat R$（3 ch）或 RGB+$\hat S$（4 ch），$640\times640$};
+\node[b,fill=orange!20,below=of f] (g) {YOLOv8n（COCO 預訓練，訓練）};
+\node[b,below=of g] (h) {Boxes and classes};
+\foreach \u/\v in {a/c,c/d,d/e,e/f,f/g,g/h} \draw[->,thick] (\u)--(\v);
+\node[n,right=7mm of c] {位於 IID\_model 上游，不需計算梯度，可節省顯存};
+\node[n,right=7mm of e] {$\mathcal L_{\mathrm{intrinsic}}$ 作用於 $\hat R$ 與 $\hat S$};
+\node[n,right=7mm of g] {前 5 個 epoch 凍結，之後與 IID\_model 聯合訓練};
+\node[n,right=7mm of h] {$\mathcal L_{\mathrm{det}}$，梯度傳回 IID\_model};
+\end{tikzpicture}
+\caption{端對端模型的詳細架構。藍色為凍結的模組，橘色為訓練的模組，白色為沒有可訓練參數的運算。}
+\label{fig:arch}
+\end{figure}
+
+如圖~\ref{fig:arch}，NIID-Net 分為法向量模組 NEM 與分解模組 IID\_model。NEM 沿用官方權重並凍結，因為訓練資料不使用法向量標註。IID\_model 則隨機初始化，由我們訓練。法向量 $N$ 與預測的光照向量 $L$ 內積後經 ReLU 得到 $\hat S$。
+
+\subsection{Input Modes}
+銜接層全部使用可微運算，不像去年先把 $\hat R$ 存成圖檔再讀回，因此梯度可以通過。
+
+\textbf{RGB.} 直接輸入原圖，不經過 NIID-Net，作為 baseline。
+
+\textbf{R (Way 1).} 因為 $(cR,\,S/c)$ 對任意 $c>0$ 的乘積都相同，$\hat R$ 的尺度無法唯一決定。我們以每張影像的平均值固定尺度，再轉為 sRGB：
+\begin{equation}
+\tilde R=\mathrm{sRGB}\!\left(\hat R\cdot\frac{\mathrm{mean}(I)}{\mathrm{mean}(\hat R)}\right).
+\end{equation}
+
+\textbf{RGB+S (Way 2).} 將 $\hat S$ 除以該影像的最大值後，與 RGB 疊成四通道。YOLO 第一層卷積增加一個輸入通道，其權重初始化為
+\begin{equation}
+W_S=s_0\cdot\tfrac13\,(W_R+W_G+W_B),
+\end{equation}
+其餘權重沿用預訓練值。$s_0=0$ 時，模型在初始狀態等同純 RGB 偵測器；$s_0=1$ 則讓 $\hat S$ 從一開始就影響特徵。加入 $s_0$ 的原因是，我們發現由 0 開始的 $S$ 通道權重在訓練後仍接近 0。
+
+\subsection{Loss Functions}
+\textbf{Detection loss.} 使用 YOLOv8 的標準設定，由邊界框的 CIoU loss~\cite{ciou}、分類的 binary cross-entropy，以及 distribution focal loss~\cite{dfl} 組成：
+\begin{equation}
+\mathcal L_{\mathrm{det}}=\lambda_{\mathrm{box}}\mathcal L_{\mathrm{CIoU}}+\lambda_{\mathrm{cls}}\mathcal L_{\mathrm{BCE}}+\lambda_{\mathrm{dfl}}\mathcal L_{\mathrm{DFL}}.
+\end{equation}
+
+\textbf{Intrinsic loss.} 分解部分不使用 $R$、$S$ 真值，而以自監督方式訓練：
+\begin{equation}
+\mathcal L_{\mathrm{intrinsic}}=\underbrace{\|\log I-\log\hat R-\log\hat S\|_1}_{\text{data}}+\lambda_R\underbrace{\|\nabla\log\hat R\|_1}_{\text{reg}_R}+\lambda_S\underbrace{\|\nabla\log\hat S\|_2^2}_{\text{reg}_S}.
+\label{eq:intrinsic}
+\end{equation}
+第一項要求 $\hat R\hat S$ 能重建原圖；第二項以 L1 梯度鼓勵反射率分段常數，並保留銳利的材質邊緣；第三項以 L2 梯度鼓勵光照平滑。各項都對像素取平均，取對數前將數值下限設為 $10^{-4}$。實驗中 $\lambda_R=\lambda_S=0.1$，$\beta=1$。
+
+\subsection{Training Strategy}
+IID\_model 剛開始輸出的 $\hat R$ 與 $\hat S$ 沒有意義，直接聯合訓練可能破壞 YOLO 的預訓練權重。因此訓練分成兩個階段，如演算法~\ref{alg:train}。
+
+\begin{algorithm}[H]
+\caption{End-to-end training}
+\label{alg:train}
+\begin{algorithmic}[1]
+\State Load pretrained NEM (frozen) and YOLOv8n; randomly initialize IID\_model
+\For{epoch $=1,\dots,E$}
+  \State Freeze YOLOv8n if epoch $\le 5$, otherwise unfreeze it
+  \For{each batch $(I,y)$}
+    \State $N, x_b \gets \mathrm{NEM}(I)$ without gradient
+    \State $\hat R,\hat S \gets \mathrm{IID\_model}(I,x_b), N$
+    \State $p \gets \mathrm{YOLO}(b_m(I,\hat R,\hat S))$
+    \State Update $\theta$ (and $\phi$ if unfrozen) with $\mathcal L_{\mathrm{det}}+\beta\mathcal L_{\mathrm{intrinsic}}$
+  \EndFor
+  \State Evaluate on the validation split and keep the checkpoint with the best mAP@0.5:0.95
+\EndFor
+\end{algorithmic}
+\end{algorithm}
+YOLO 凍結期間，$\mathcal L_{\mathrm{det}}$ 的梯度仍會通過 YOLO 傳到 IID\_model，所以這個階段也是端對端訓練。

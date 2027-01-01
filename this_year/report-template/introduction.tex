@@ -1,0 +1,49 @@
+\section{Introduction}
+
+\subsection{Motivation and Goal}
+室內影像常有不均勻的照明，例如柔和的明暗漸層、多重光源，以及物體投下的影子。這些變化會改變影像的亮度與對比，卻不會改變物體的類別，偵測器因此可能把陰影邊界誤認為物體邊緣或紋理。本質影像分解（intrinsic image decomposition）將影像 $I$ 表示為反射率 $R$ 與光照 $S$ 的乘積，提供了把光照從影像中分離出來的方法。
+
+本專題的目標是探討：將 $R$ 或 $S$ 提供給物件偵測器，能否改善室內物件偵測。評斷依據是 mAP 等客觀指標，而不是去陰影後的影像是否好看。我們提出三個研究問題：
+\begin{itemize}[nosep]
+\item RQ1：讓去陰影網路與偵測器端對端（end-to-end）一起訓練，能否優於離線去陰影，以及直接使用 RGB？
+\item RQ2：以 $\hat R$ 取代 RGB，或把 $\hat S$ 當作額外通道，哪一種輸入較有利？
+\item RQ3：上述結果在柔和陰影（soft shading）與硬陰影（hard shading）的影像上是否不同？
+\end{itemize}
+
+\subsection{Issues of the Previous-year Project}
+去年的專題以預訓練的 NIID-Net 將 SUN RGB-D 影像離線轉成 $\hat R$，再訓練 YOLOv8n。結果 test mAP@0.5:0.95 從 RGB 的 0.482 降至 0.431。我們歸納出四個問題：
+\begin{enumerate}[nosep]
+\item 去陰影網路只做推論，偵測 loss 無法傳回該網路，因此 $\hat R$ 並非為偵測而產生。
+\item 只用 $\hat R$ 完全取代 RGB，沒有使用 $\hat S$，被去除的資訊無法補回。
+\item 資料沒有依陰影類型分組，也沒有 $R$、$S$ 的真值，無法判斷問題出在分解品質或輸入形式。
+\item Ablation 只調整評估階段的 NMS IoU 與信心度門檻，沒有檢驗模型設計；有效訓練影像為 7,446 張，也少於課程要求的 10,000 筆。
+\end{enumerate}
+
+\subsection{High-level Workflow}
+圖~\ref{fig:overview} 為今年的流程。影像先經過分解網路得到 $\hat R$ 與 $\hat S$，再依模式組成偵測器的輸入。Way 1 以 $\hat R$ 取代 RGB，Way 2 將 $\hat S$ 疊加到 RGB 成為四通道輸入。與去年最大的差異是，偵測 loss 的梯度會一路傳回分解網路。
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[font=\small,>=Latex,
+ b/.style={draw,rounded corners=2pt,align=center,minimum height=10mm,inner sep=5pt}]
+\node[b] (i) {RGB image $I$};
+\node[b,fill=orange!20,right=10mm of i] (d) {Decomposition\\(NIID-Net)};
+\node[b,above right=2mm and 12mm of d] (r) {Way 1: $\hat R$};
+\node[b,below right=2mm and 12mm of d] (s) {Way 2: RGB + $\hat S$};
+\node[b,fill=orange!20,right=52mm of d] (y) {YOLOv8n};
+\node[b,right=10mm of y] (o) {Boxes,\\classes};
+\draw[->,thick] (i)--(d); \draw[->,thick] (d)--(r.west); \draw[->,thick] (d)--(s.west);
+\draw[->,thick] (r.east)--(y); \draw[->,thick] (s.east)--(y); \draw[->,thick] (y)--(o);
+\draw[->,thick,dashed,red!70!black] (y.south) -- ++(0,-14mm) -| node[pos=0.25,below]{gradient of $\mathcal L_{\mathrm{det}}$} (d.south);
+\end{tikzpicture}
+\caption{整體流程。橘色為參與訓練的網路，虛線為偵測 loss 的梯度。每次實驗只使用其中一種輸入。}
+\label{fig:overview}
+\end{figure}
+
+\subsection{Contributions}
+\begin{itemize}[nosep]
+\item 以 Hypersim 建立少物件的室內偵測資料集，並用光照真值分成 Soft 與 Hard 兩組，各 11,000 張，切分比例相同。
+\item 實作 NIID-Net 與 YOLOv8n 的端對端訓練，包含可微銜接層、自監督分解 loss，以及兩種輸入模式。
+\item 比較 RGB、離線推論的 $\hat R$、端對端的 $\hat R$、RGB+$\hat S$ 與真值反射率，並檢驗 $S$ 通道初始權重的影響。
+\item 分析分解品質，指出目前的自監督 loss 容易讓 $\hat R$ 退化成原圖，說明端對端訓練未能穩定提升 mAP 的可能原因。
+\end{itemize}

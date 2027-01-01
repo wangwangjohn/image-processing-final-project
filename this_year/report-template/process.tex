@@ -1,0 +1,30 @@
+\documentclass[a4paper, 12pt]{article}
+
+\usepackage{report}
+\usepackage{tabularx}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{pdfpages}
+\usepackage{caption}
+\usepackage{amssymb}
+
+\def\images{figs}
+\def\annotation#1{{\tiny (#1)}}
+\def\highlight#1{\underline{\textbf{#1}}}
+\def\red#1{{\color{red}#1}}
+\def\blue#1{{\color{blue}#1}}
+
+\input{title}
+
+\begin{document}
+\singlespace % 設定 1 倍行距
+\maketitle
+\input{work-division}
+\input{meeting}
+\input{worktime}
+\input{reflection}
+\input{contribution}
+
+\end{document}
